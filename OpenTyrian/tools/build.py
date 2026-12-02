@@ -3,13 +3,21 @@
 import argparse, os, pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SDK = ROOT.parent.parent / 'aster-sdk'
+configured_sdk = pathlib.Path(os.environ['ASTER_SDK']) if os.environ.get('ASTER_SDK') else None
+sdk_candidates = [configured_sdk] if configured_sdk else [
+    ROOT.parent.parent / 'prism-sdk',
+    ROOT.parent.parent / 'aster-sdk',
+]
+SDK = next((candidate.expanduser().resolve() for candidate in sdk_candidates
+            if (candidate.expanduser().resolve() / 'tools' / 'build.py').is_file()), None)
+if SDK is None:
+    raise SystemExit('SDK not found; set ASTER_SDK to a directory containing tools/build.py')
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--target', choices=['xtensa', 'riscv'], default='riscv')
 p.add_argument('--aot', action='store_true')
 args = p.parse_args()
 workspace = pathlib.Path(os.environ.get('ASTER_WORKSPACE', ROOT))
-env = dict(os.environ, PYTHONUTF8='1', ASTER_WORKSPACE=str(workspace))
+env = dict(os.environ, PYTHONUTF8='1', ASTER_WORKSPACE=str(workspace), ASTER_SDK=str(SDK))
 base = workspace / 'build' / args.target / 'aster.opentyrian'
 base.mkdir(parents=True, exist_ok=True)
 log = ROOT / 'artifacts/build.log'
@@ -55,16 +63,16 @@ def binary(name):
 wat = base / 'app.internal.wat'
 subprocess.run([binary('wasm-dis'), str(base / 'app.wasm'), '-o', str(wat)], check=True)
 text = wat.read_text(encoding='utf-8')
-stack = re.search(r'\(export "__stack_pointer" \(global (\$[^\s()]+)\)\)', text)
+stack = re.search(r'\\(export ".__stack_pointer" \\(global (\\$[^\\s()]+)\\)\\)', text)
 if not stack:
     raise RuntimeError('LLVM stack global export missing')
 global_name = stack[1]
 helpers = []
 for name, body, signature in [
-    ('stack_get', f'(global.get {global_name})', r'\(result i32\)'),
-    ('stack_set', f'(global.set {global_name} (local.get 0))', r'\(param i32\)'),
+    ('stack_get', f'(global.get {global_name})', r'\\(result i32\\)'),
+    ('stack_set', f'(global.set {global_name} (local.get 0))', r'\\(param i32\\)'),
 ]:
-    pattern = r'\(import "tyrian" "' + name + r'" \(func (\$[^\s()]+) (' + signature + r')\)\)'
+    pattern = r'\\(import "tyrian" "' + name + r'" \\(func (\\$[^\\s()]+) (' + signature + r')\\)\\)'
 
     def lower(m):
         helpers.append(f'(func {m[1]} {m[2]} {body})')
@@ -73,7 +81,7 @@ for name, body, signature in [
     text, n = re.subn(pattern, lower, text)
     if n != 1:
         raise RuntimeError(f'Expected exactly one internal helper: {name}, got {n}')
-text = text.rstrip()[:-1] + '\n' + '\n'.join(helpers) + '\n)'
+text = text.rstrip()[:-1] + '\\n' + '\\n'.join(helpers) + '\\n)'
 wat.write_text(text, encoding='utf-8')
 internal = base / 'app.internal.wasm'
 subprocess.run(
@@ -94,7 +102,7 @@ subprocess.run(
 package = workspace / 'dist' / args.target / 'aster.opentyrian.ast'
 command = [
     sys.executable,
-    str(SDK / 'tools/pack_ast.py'),
+    SDK / 'tools/pack_ast.py',
     '--manifest',
     str(base / 'manifest.json'),
     '--wasm',
@@ -122,3 +130,7 @@ subprocess.run(
     env=env,
 )
 print(package)
+
+
+if __name__ == '__main__':
+    main()
