@@ -4,7 +4,7 @@
 
 ## 一次性准备
 
-先按各工程文档安装资源转换依赖，并运行原有素材准备工具。WSL/Linux 构建需要 Python 3.11+、SDK 的 WASI/AOT 工具链；设置 `ASTER_WASI_SDK`、`ASTER_WAMRC`，必要时设置 `ASTER_SDK`。默认 SDK 为本仓库同级 `aster-sdk`。
+先按各工程文档安装资源转换依赖，并运行原有素材准备工具。WSL/Linux 构建需要 Python 3.11+、SDK 的 WASI/AOT 工具链；设置 `ASTER_WASI_SDK`、`ASTER_WAMRC`。SDK 路径优先使用 `--sdk` 或 `ASTER_SDK`，未指定时自动选择工作区同级 `prism-sdk`，并兼容回退到 `aster-sdk`。固件资源路径可通过 `ASTER_FIRMWARE` 指定；未指定时优先使用同级 `PrismOS`，再回退到 `aster-firmware`。
 
 - OutRun：`tools/prepare_assets.py`、`tools/prepare_audio.py`。
 - PixelWheels：`tools/prepare_assets.py`（包含音频转换）。
@@ -16,7 +16,7 @@
 在 APPS 根目录构建，例如：
 
 ```sh
-python tools/build-market.py OutRun PixelWheels GoldMiner OpenOMF OpenTyrian TouchTest
+python tools/build-market.py --sdk ../prism-sdk OutRun PixelWheels GoldMiner OpenOMF OpenTyrian TouchTest
 ```
 
 输出为各工程 `dist/riscv/<APP ID>.ast` 和 `dist/resources`；GoldMiner 的素材按 CPU 分开，使用 `dist/<target>/resources`。素材准备失败时不要发布残缺目录。模拟器版本单独运行 `--no-aot`，输出到各工程 `build/sim/dist/riscv`，保留实机 AOT。
@@ -73,4 +73,4 @@ GoldMiner 0.2.0 也已发布 `xtensa` / `aster.esp32s3.lckfb` / 320×240 白名�
 
 ## 公共分发
 
-完成各项目素材准备并构建 `store.toml` 声明的实机包后，可用 `tools/prepare-publication.py --catalog ../aster-releases/publication.json --skip-build` 选择完整商城；还需指定此次导出的 `--tag`、`--output` 和目标源。默认源使用华为云 OBS，GitHub 工作流独立构建 TouchTest 镜像。新的板型即使复用已有架构，也需要自己的首次开机资源配置。[导出与上传](https://github.com/hello-myj/aster-releases/blob/main/docs/obs-distribution.md)
+完成各项目素材准备并构建 `store.toml` 声明的实机包后，可用 `tools/prepare-publication.py --sdk ../prism-sdk --firmware ../PrismOS --catalog ../aster-releases/publication.json --skip-build` 选择完整商城；还需指定此次导出的 `--tag`、`--output` 和目标源。默认源使用华为云 OBS，GitHub 工作流独立构建 TouchTest 镜像。新的板型即使复用已有架构，也需要自己的首次开机资源配置。[导出与上传](https://github.com/hello-myj/aster-releases/blob/main/docs/obs-distribution.md)
