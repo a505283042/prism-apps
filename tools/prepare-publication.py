@@ -12,10 +12,24 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def resolve_workspace_path(explicit, env_name, candidates, required):
+    configured = explicit or os.environ.get(env_name)
+    paths = [Path(configured)] if configured else candidates
+    for candidate in paths:
+        candidate = candidate.expanduser().resolve()
+        if (candidate / required).is_file():
+            return candidate
+    searched = ', '.join(str(p.expanduser().resolve()) for p in paths)
+    raise SystemExit(
+        f'{env_name} path not found. Pass the corresponding command-line option '
+        f'or set {env_name}. Expected {required}. Searched: {searched}'
+    )
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--sdk', type=Path, default=ROOT.parent / 'aster-sdk')
-    p.add_argument('--firmware', type=Path, default=ROOT.parent / 'aster-firmware')
+    p.add_argument('--sdk', type=Path, help='SDK root (or set ASTER_SDK)')
+    p.add_argument('--firmware', type=Path, help='PrismOS/Aster firmware root (or set ASTER_FIRMWARE)')
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--repository', default='hello-myj/aster-releases')
     p.add_argument('--tag', required=True)
@@ -24,8 +38,16 @@ def main():
     p.add_argument('--catalog', type=Path, help='Complete public catalog JSON configuration')
     p.add_argument('--skip-build', action='store_true')
     a = p.parse_args()
-    a.sdk = a.sdk.resolve()
-    a.firmware = a.firmware.resolve()
+    a.sdk = resolve_workspace_path(
+        a.sdk, 'ASTER_SDK',
+        [ROOT.parent / 'prism-sdk', ROOT.parent / 'aster-sdk'],
+        Path('tools/build.py'),
+    )
+    a.firmware = resolve_workspace_path(
+        a.firmware, 'ASTER_FIRMWARE',
+        [ROOT.parent / 'PrismOS', ROOT.parent / 'aster-firmware'],
+        Path('resources/fonts/NOTICE'),
+    )
     a.output = a.output.resolve()
     selected = a.app or ['TouchTest']
     if a.catalog:
@@ -58,6 +80,8 @@ def main():
     ]
     for target, board, screen in profiles:
         environment = dict(os.environ)
+        environment['ASTER_SDK'] = str(a.sdk)
+        environment['ASTER_FIRMWARE'] = str(a.firmware)
         if not a.skip_build:
             subprocess.run(
                 [
@@ -109,7 +133,11 @@ def main():
                         *(['--hardware', v['hardware']] if v.get('hardware') else []),
                         '--aot',
                     ],
-                    env=os.environ | {'ASTER_WORKSPACE': str(app)},
+                    env=os.environ | {
+                        'ASTER_WORKSPACE': str(app),
+                        'ASTER_SDK': str(a.sdk),
+                        'ASTER_FIRMWARE': str(a.firmware),
+                    },
                     check=True,
                 )
             package = (app / v['package']).resolve(strict=True)
