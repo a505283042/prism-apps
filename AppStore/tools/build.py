@@ -37,7 +37,7 @@ shutil.copytree(project / "src", configured / "src", dirs_exist_ok=True)
 shutil.copytree(project / "assets", configured / "assets", dirs_exist_ok=True)
 manifest = (project / "app.toml").read_text(encoding="utf-8-sig")
 if a.target == "xtensa":
-        manifest = re.sub(r"heap = \d+", "heap = 393216", manifest)
+    manifest = re.sub(r"heap = \d+", "heap = 393216", manifest)
     manifest = manifest.replace('orientation = "landscape"', 'orientation = "portrait"')
 manifest = re.sub(r"defines = \[.*\]", "defines = ['STORE_URL=" + json.dumps(a.server_url.rstrip('/')) + "']", manifest)
 (configured / "app.toml").write_text(manifest, encoding="utf-8")
