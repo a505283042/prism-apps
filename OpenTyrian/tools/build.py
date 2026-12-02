@@ -63,16 +63,16 @@ def binary(name):
 wat = base / 'app.internal.wat'
 subprocess.run([binary('wasm-dis'), str(base / 'app.wasm'), '-o', str(wat)], check=True)
 text = wat.read_text(encoding='utf-8')
-stack = re.search(r'\\(export ".__stack_pointer" \\(global (\\$[^\\s()]+)\\)\\)', text)
+stack = re.search(r'\(export "__stack_pointer" \(global (\$[^\s()]+)\)\)', text)
 if not stack:
     raise RuntimeError('LLVM stack global export missing')
 global_name = stack[1]
 helpers = []
 for name, body, signature in [
-    ('stack_get', f'(global.get {global_name})', r'\\(result i32\\)'),
-    ('stack_set', f'(global.set {global_name} (local.get 0))', r'\\(param i32\\)'),
+    ('stack_get', f'(global.get {global_name})', r'\(result i32\)'),
+    ('stack_set', f'(global.set {global_name} (local.get 0))', r'\(param i32\)'),
 ]:
-    pattern = r'\\(import "tyrian" "' + name + r'" \\(func (\\$[^\\s()]+) (' + signature + r')\\)\\)'
+    pattern = r'\(import "tyrian" "' + name + r'" \(func (\$[^\s()]+) (' + signature + r')\)\)'
 
     def lower(m):
         helpers.append(f'(func {m[1]} {m[2]} {body})')
@@ -81,7 +81,7 @@ for name, body, signature in [
     text, n = re.subn(pattern, lower, text)
     if n != 1:
         raise RuntimeError(f'Expected exactly one internal helper: {name}, got {n}')
-text = text.rstrip()[:-1] + '\\n' + '\\n'.join(helpers) + '\\n)'
+text = text.rstrip()[:-1] + '\n' + '\n'.join(helpers) + '\n)'
 wat.write_text(text, encoding='utf-8')
 internal = base / 'app.internal.wasm'
 subprocess.run(
