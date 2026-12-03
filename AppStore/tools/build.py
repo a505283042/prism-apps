@@ -10,6 +10,9 @@ import sys
 import tomllib
 from urllib.parse import urlsplit
 
+sys.path.insert(0, str(project.parent / 'tools'))
+from workspace_paths import resolve_sdk
+
 project = Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument("--sdk", type=Path, help="SDK root (or set ASTER_SDK)")
@@ -19,15 +22,7 @@ default_url = json.loads(next(value.split('=', 1)[1] for value in defaults if va
 p.add_argument("--server-url", default=default_url, help="Override STORE_URL from app.toml")
 p.add_argument("--no-aot", action="store_true")
 a = p.parse_args()
-configured_sdk = a.sdk or (Path(os.environ['ASTER_SDK']) if os.environ.get('ASTER_SDK') else None)
-sdk_candidates = [configured_sdk] if configured_sdk else [
-    project.parents[1] / "prism-sdk",
-    project.parents[1] / "aster-sdk",
-]
-sdk = next((candidate.expanduser().resolve() for candidate in sdk_candidates
-            if (candidate.expanduser().resolve() / "tools" / "build.py").is_file()), None)
-if sdk is None:
-    p.error("SDK not found; pass --sdk PATH or set ASTER_SDK to a directory containing tools/build.py")
+sdk = resolve_sdk(a.sdk, project.parent)
 url = urlsplit(a.server_url)
 if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password or url.query or url.fragment or any(ord(c) <= 32 or ord(c) >= 127 or c in "'\\" for c in a.server_url):
     p.error("server URL must be an ASCII HTTP(S) base URL without credentials/query/fragment")
