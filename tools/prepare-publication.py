@@ -9,21 +9,9 @@ import subprocess
 import sys
 import tomllib
 
+from workspace_paths import resolve_firmware, resolve_sdk
+
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def resolve_workspace_path(explicit, env_name, candidates, required):
-    configured = explicit or os.environ.get(env_name)
-    paths = [Path(configured)] if configured else candidates
-    for candidate in paths:
-        candidate = candidate.expanduser().resolve()
-        if (candidate / required).is_file():
-            return candidate
-    searched = ', '.join(str(p.expanduser().resolve()) for p in paths)
-    raise SystemExit(
-        f'{env_name} path not found. Pass the corresponding command-line option '
-        f'or set {env_name}. Expected {required}. Searched: {searched}'
-    )
 
 
 def main():
@@ -38,16 +26,8 @@ def main():
     p.add_argument('--catalog', type=Path, help='Complete public catalog JSON configuration')
     p.add_argument('--skip-build', action='store_true')
     a = p.parse_args()
-    a.sdk = resolve_workspace_path(
-        a.sdk, 'ASTER_SDK',
-        [ROOT.parent / 'prism-sdk', ROOT.parent / 'aster-sdk'],
-        Path('tools/build.py'),
-    )
-    a.firmware = resolve_workspace_path(
-        a.firmware, 'ASTER_FIRMWARE',
-        [ROOT.parent / 'PrismOS', ROOT.parent / 'aster-firmware'],
-        Path('resources/fonts/NOTICE'),
-    )
+    a.sdk = resolve_sdk(a.sdk, ROOT)
+    a.firmware = resolve_firmware(a.firmware, ROOT)
     a.output = a.output.resolve()
     selected = a.app or ['TouchTest']
     if a.catalog:
