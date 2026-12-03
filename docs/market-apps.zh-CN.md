@@ -4,7 +4,7 @@
 
 ## 一次性准备
 
-先按各工程文档安装资源转换依赖，并运行原有素材准备工具。WSL/Linux 构建需要 Python 3.11+、SDK 的 WASI/AOT 工具链；设置 `ASTER_WASI_SDK`、`ASTER_WAMRC`。SDK 路径优先使用 `--sdk` 或 `ASTER_SDK`，未指定时自动选择工作区同级 `prism-sdk`，并兼容回退到 `aster-sdk`。固件资源路径可通过 `ASTER_FIRMWARE` 指定；未指定时优先使用同级 `PrismOS`，再回退到 `aster-firmware`。
+先按各工程文档安装资源转换依赖，并运行原有素材准备工具。WSL/Linux 构建需要 Python 3.11+、SDK 的 WASI/AOT 工具链；设置 `ASTER_WASI_SDK`、`ASTER_WAMRC`。SDK 路径按 `--sdk` → `ASTER_SDK` → 工作区同级 `prism-sdk` 解析；固件资源路径按 `--firmware` → `ASTER_FIRMWARE` → 工作区同级 `PrismOS` 解析。显式路径无效时直接报错，不会静默回退到旧的 `aster-sdk` 或 `aster-firmware`。`ASTER_SDK`、`ASTER_FIRMWARE` 是兼容现有 Aster/Prism 工具链的环境变量名称，变量值应指向 Prism 仓库。
 
 - OutRun：`tools/prepare_assets.py`、`tools/prepare_audio.py`。
 - PixelWheels：`tools/prepare_assets.py`（包含音频转换）。
