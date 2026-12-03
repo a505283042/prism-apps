@@ -31,8 +31,8 @@
 在项目目录使用支持 P4 的 SDK：
 
 ```text
-python ../../aster-sdk/tools/aster.py build . --target riscv
-python ../../aster-sdk/tools/deploy.py dist/riscv/aster.touchtest.ast --target riscv --port COM11 --run
+python ../../prism-sdk/tools/aster.py build . --target riscv
+python ../../prism-sdk/tools/deploy.py dist/riscv/aster.touchtest.ast --target riscv --port COM11 --run
 ```
 
 P4 的 480×480 RGB565 画布需要 460800 字节。应用内存上限改为 2 MiB，避免原
@@ -44,7 +44,7 @@ P4 的 480×480 RGB565 画布需要 460800 字节。应用内存上限改为 2 M
 480×480、状态 RUNNING；用户确认文字、彩色触点和单指拖动轨迹正常。
 本机记录保存在忽略目录 `artifacts/p4/serial-deploy.log` 和 `artifacts/p4/running.log`。
 
-项目源码、工具和产物均在此目录；SDK 共用 `../../aster-sdk`。构建通过不代表已完成多指真机验收。
+项目源码、工具和产物均在此目录；SDK 共用 `../../prism-sdk`。构建通过不代表已完成多指真机验收。
 ## 本次交付记录
 
 已完成 AOT 构建和 SDK 包校验，包大小 50,912 字节；已在微雪 waveshare35b、ABI 4.1.0 固件安装并启动，状态 RUNNING (err=0)。初始化确认实际画布 480×320，设备 reported_max=2。部署记录见 artifacts/deploy.log。真实双指交叉、连续移动、独立抬起效果待用户操作确认。
