@@ -9,11 +9,13 @@ import subprocess
 import sys
 
 P = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(P.parent / 'tools'))
+from workspace_paths import resolve_sdk
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--target', choices=['riscv', 'xtensa'], required=True)
 p.add_argument('--no-aot', action='store_true')
 a = p.parse_args()
-sdk = Path(os.environ.get('ASTER_SDK', P.parents[1] / 'aster-sdk'))
+sdk = resolve_sdk(None, P.parent)
 scale = 1.5 if a.target == 'riscv' else 1.0
 generated = P / 'build/resources' / a.target / 'assets'
 subprocess.run(
