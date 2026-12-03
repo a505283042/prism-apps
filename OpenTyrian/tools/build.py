@@ -21,6 +21,7 @@ env = dict(os.environ, PYTHONUTF8='1', ASTER_WORKSPACE=str(workspace), ASTER_SDK
 base = workspace / 'build' / args.target / 'aster.opentyrian'
 base.mkdir(parents=True, exist_ok=True)
 log = ROOT / 'artifacts/build.log'
+log.parent.mkdir(parents=True, exist_ok=True)
 with log.open('w', encoding='utf-8') as f:
     # Preserve coroutine boundaries until Asyncify has lowered the controls.
     # Generic Binaryen inlining can merge the engine into the uninstrumented
