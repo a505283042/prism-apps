@@ -33,17 +33,17 @@ int main(void){
 }
 ''')
 
-    def test_native_chinese_copy_fade_and_overwrite(self):
+    def test_s31_native_chinese_copy_fade_and_overwrite(self):
         self.run_adapter('OpenTyrian','port/localization.c',
                          '#include "localization.h"\n#include <string.h>\n',r'''
 int main(void){
  unsigned char pixels[320*200],copy[320*200];memset(pixels,17,sizeof(pixels));
  SDL_Surface s={0};s.w=320;s.h=200;s.pitch=320;s.pixels=pixels;
  assert(tyrian_zh_draw(&s,20,30,"Start New Game",1,15,0,0));memcpy(copy,pixels,sizeof(copy));
- uint16_t out[480*480],palette[256];for(int i=0;i<256;i++)palette[i]=0;palette[17]=0x0842;palette[252]=0xffff;
- for(int i=0;i<480*480;i++)out[i]=0x0842;
- tyrian_zh_present(out,480,copy,palette);int ink=0,aa=0;
- for(int y=0;y<480;y++)for(int x=0;x<480;x++)if(out[y*480+x]!=0x0842){assert(x>=30&&x<90&&y>=85&&y<100);ink++;if(out[y*480+x]!=0xffff)aa++;}
+ uint16_t out[460*460],palette[256];for(int i=0;i<256;i++)palette[i]=0;palette[17]=0x0842;palette[252]=0xffff;
+ for(int i=0;i<460*460;i++)out[i]=0x0842;
+ tyrian_zh_present(out,460,copy,palette);int ink=0,aa=0;
+ for(int y=0;y<460;y++)for(int x=0;x<460;x++)if(out[y*480+x]!=0x0842){assert(x>=30&&x<90&&y>=85&&y<100);ink++;if(out[y*480+x]!=0xffff)aa++;}
  assert(ink>50&&aa>10);
  /* A copied VGA background retains native glyphs; palette fades also apply. */
  palette[17]=palette[252]=0;tyrian_zh_present(out,480,copy,palette);
@@ -109,13 +109,13 @@ static void touch(int slot,int action,int x,int y){aster_event_t e={.type=ASTER_
 ''',r'''
 int main(void){
  const Uint8 *s=SDL_GetKeyboardState(NULL);
- touch(0,ASTER_TOUCH_DOWN,84,414);touch(0,ASTER_TOUCH_MOVE,30,380);assert(s[SDL_SCANCODE_LEFT]&&s[SDL_SCANCODE_UP]);
- touch(1,ASTER_TOUCH_DOWN,404,422);assert(s[SDL_SCANCODE_SPACE]);
- touch(2,ASTER_TOUCH_DOWN,224,438);assert(s[SDL_SCANCODE_LCTRL]);
- touch(1,ASTER_TOUCH_UP,404,422);assert(!s[SDL_SCANCODE_SPACE]&&s[SDL_SCANCODE_LCTRL]&&s[SDL_SCANCODE_LEFT]);
- touch(2,ASTER_TOUCH_UP,224,438);touch(0,ASTER_TOUCH_UP,30,380);assert(!s[SDL_SCANCODE_UP]);
- touch(0,ASTER_TOUCH_DOWN,404,422);touch(0,ASTER_TOUCH_MOVE,240,370);assert(!s[SDL_SCANCODE_RETURN]);
- tyrian_input_clear();touch(0,ASTER_TOUCH_DOWN,240,370);assert(s[SDL_SCANCODE_RETURN]);
+ touch(0,ASTER_TOUCH_DOWN,80,397);touch(0,ASTER_TOUCH_MOVE,30,360);assert(s[SDL_SCANCODE_LEFT]&&s[SDL_SCANCODE_UP]);
+ touch(1,ASTER_TOUCH_DOWN,387,404);assert(s[SDL_SCANCODE_SPACE]);
+ touch(2,ASTER_TOUCH_DOWN,215,420);assert(s[SDL_SCANCODE_LCTRL]);
+ touch(1,ASTER_TOUCH_UP,387,404);assert(!s[SDL_SCANCODE_SPACE]&&s[SDL_SCANCODE_LCTRL]&&s[SDL_SCANCODE_LEFT]);
+ touch(2,ASTER_TOUCH_UP,215,420);touch(0,ASTER_TOUCH_UP,30,360);assert(!s[SDL_SCANCODE_UP]);
+ touch(0,ASTER_TOUCH_DOWN,387,404);touch(0,ASTER_TOUCH_MOVE,240,370);assert(!s[SDL_SCANCODE_RETURN]);
+ tyrian_input_clear();touch(0,ASTER_TOUCH_DOWN,230,350);assert(s[SDL_SCANCODE_RETURN]);
  tyrian_input_clear();for(int i=0;i<SDL_NUM_SCANCODES;i++)assert(!s[i]);return 0;
 }
 ''')
