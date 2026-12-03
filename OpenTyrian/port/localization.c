@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "localization.h"
+#include "../../common/s31_gamepad.h"
 #include "zh_data.h"
 #include <string.h>
 
@@ -170,7 +171,7 @@ void tyrian_zh_present(uint16_t *out, unsigned pitch, const uint8_t *source,
                         if (v > edge)
                             edge = v;
                     }
-                out[(dy + 40) * pitch + dx] =
+                out[(dy + PAD_GAME_Y) * pitch + dx] =
                     native_blend(native_blend(palette[bg], 0, edge), palette[g->color], a);
             }
     }
