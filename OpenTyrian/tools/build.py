@@ -3,15 +3,9 @@
 import argparse, os, pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-configured_sdk = pathlib.Path(os.environ['ASTER_SDK']) if os.environ.get('ASTER_SDK') else None
-sdk_candidates = [configured_sdk] if configured_sdk else [
-    ROOT.parent.parent / 'prism-sdk',
-    ROOT.parent.parent / 'aster-sdk',
-]
-SDK = next((candidate.expanduser().resolve() for candidate in sdk_candidates
-            if (candidate.expanduser().resolve() / 'tools' / 'build.py').is_file()), None)
-if SDK is None:
-    raise SystemExit('SDK not found; set ASTER_SDK to a directory containing tools/build.py')
+sys.path.insert(0, str(ROOT.parent / 'tools'))
+from workspace_paths import resolve_sdk
+SDK = resolve_sdk(None, ROOT.parent)
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--target', choices=['xtensa', 'riscv'], default='riscv')
 p.add_argument('--aot', action='store_true')
