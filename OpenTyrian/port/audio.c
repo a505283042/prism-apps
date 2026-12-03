@@ -18,8 +18,6 @@ static struct {
 } cache[4];
 
 static Uint8 sample_volume = 255;
-static void *wave_data[SOUND_COUNT];
-static unsigned wave_bytes[SOUND_COUNT];
 
 bool init_audio(void)
 {
@@ -31,7 +29,11 @@ bool init_audio(void)
 
 void tyrian_audio_set_xmas(bool xmas)
 {
+    if (christmas == xmas)
+        return;
     christmas = xmas;
+    /* Effects are loaded from their sandboxed paths on first use. Changing
+     * the sound bank invalidates only the four firmware-owned cache handles. */
     for (int i = 0; i < 4; i++) {
         if (cache[i].handle > 0)
             aster_audio_effect_unload(cache[i].handle);
@@ -39,34 +41,6 @@ void tyrian_audio_set_xmas(bool xmas)
         cache[i].id = -1;
         cache[i].age = 0;
     }
-    unsigned total = 0;
-    for (int i = 0; i < SOUND_COUNT; i++) {
-        free(wave_data[i]);
-        wave_data[i] = NULL;
-        wave_bytes[i] = 0;
-        char path[96];
-        snprintf(path, sizeof(path), "/assets/audio/sfx/%03d.wav", i + (xmas ? 100 : 0));
-        FILE *f = fopen(path, "rb");
-        if (f) {
-            fseek(f, 0, SEEK_END);
-            long n = ftell(f);
-            rewind(f);
-            if (n >= 44 && n <= 69632) {
-                void *data = malloc(n);
-                if (data) {
-                    if (fread(data, 1, n, f) == (size_t)n) {
-                        wave_data[i] = data;
-                        wave_bytes[i] = n;
-                        total += n;
-                    } else
-                        free(data);
-                }
-            }
-            fclose(f);
-        }
-        tyrian_yield(1);
-    }
-    aster_printf("TYRIAN audio preload %u bytes", total);
 }
 
 void play_song(unsigned n)
@@ -132,7 +106,7 @@ void multiSamplePlay(const Sint16 *samples, size_t count, Uint8 chan, Uint8 vol)
         return;
     int key = id + (christmas ? 100 : 0), slot = -1;
     for (int i = 0; i < 4; i++)
-        if (cache[i].id == key)
+        if (cache[i].id == key && cache[i].handle > 0)
             slot = i;
     if (slot < 0) {
         slot = 0;
@@ -143,9 +117,13 @@ void multiSamplePlay(const Sint16 *samples, size_t count, Uint8 chan, Uint8 vol)
             aster_audio_effect_stop(cache[slot].handle, 0);
             aster_audio_effect_unload(cache[slot].handle);
         }
-        cache[slot].handle =
-            wave_data[id] ? aster_audio_effect_load_memory(wave_data[id], wave_bytes[id]) : 0;
-        cache[slot].id = key;
+        char path[96];
+        snprintf(path, sizeof(path), "/assets/audio/sfx/%03d.wav", key);
+        int handle = aster_audio_effect_load(path, strlen(path));
+        cache[slot].handle = handle > 0 ? handle : 0;
+        cache[slot].id = handle > 0 ? key : -1;
+        if (handle <= 0)
+            return;
     }
     cache[slot].age = ++serial;
     if (cache[slot].handle > 0) {
@@ -186,11 +164,6 @@ void tyrian_audio_destroy(void)
             aster_audio_effect_unload(cache[i].handle);
             cache[i].handle = 0;
         }
-    for (int i = 0; i < SOUND_COUNT; i++) {
-        free(wave_data[i]);
-        wave_data[i] = NULL;
-        wave_bytes[i] = 0;
-    }
     stopped = true;
 }
 
