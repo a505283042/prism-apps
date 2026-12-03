@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "tyrian_port.h"
-#include "../../common/p4_gamepad.h"
+#include "../../common/s31_gamepad.h"
 #include "video.h"
 #include "localization.h"
 #include "video_scale.h"
@@ -38,8 +38,8 @@ int tyrian_video_init(void)
     height = info.app_height;
     if (width != PAD_W || height != PAD_H)
         return ASTER_ENOTSUP;
-    view_w = 480;
-    view_h = 300;
+    view_w = PAD_W;
+    view_h = PAD_GAME_H;
     left = 0;
     top = PAD_GAME_Y;
     aster_surface_desc_t desc = {.size = sizeof(desc),
