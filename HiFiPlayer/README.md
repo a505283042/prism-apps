@@ -1,5 +1,8 @@
 # Aster 音乐
 
+> **当前 Prism 工作区（2026-12）：** APP 仓库为 `D:\ESP32\prism-apps`，SDK 仓库为 `D:\ESP32\prism-sdk`。在 Windows PowerShell 中从 APP 仓库根目录构建时，可设置 `$env:ASTER_SDK = "D:\ESP32\prism-sdk"`，再执行 `aster build HiFiPlayer --target riscv --aot` 与 `aster verify HiFiPlayer/dist/riscv/aster.hifi.ast`。以下较早版本章节中的 Aster 仓库/分支命令属于历史操作记录，不应照搬到当前 Prism 工作区。
+
+
 Hi-Fi 播放器 0.5.0-alpha.10，按 FAKE POD NANO PRO 的 460×460 方屏设计，最低固件 ABI 4.5。MP3 播放需要带 MP3 解码的固件。在系统下拉设置连接蓝牙音箱后，支持系统输出切换的固件会将当前歌曲从有线耳机转到音箱，保留播放进度。
 
 - **播放器主界面只有两种状态：**启动直接显示「460×460 压暗封面＋控件」，轻点非控件位置显示原色全屏封面；再轻点返回控件。没有选歌欢迎页，也没有磁带模式。
