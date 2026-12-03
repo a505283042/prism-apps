@@ -51,7 +51,9 @@ if sys.platform.startswith('linux'):
         'https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-x86_64-linux.tar.gz',
         '2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489',
     )
-opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+# Respect HTTP_PROXY / HTTPS_PROXY so WSL downloads use the configured host proxy.
+# An empty ProxyHandler({}) explicitly disables environment proxy discovery.
+opener = urllib.request.build_opener(urllib.request.ProxyHandler())
 for name, url, digest in FILES:
     dest = DEP / name
     if not dest.exists():
