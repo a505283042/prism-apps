@@ -4,18 +4,9 @@ from pathlib import Path
 import hashlib, os, shutil, subprocess, sys, tarfile, urllib.request, zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-sdk_candidates = [
-    Path(os.environ['ASTER_SDK']).expanduser() if os.environ.get('ASTER_SDK') else None,
-    ROOT.parent.parent / 'prism-sdk',
-    ROOT.parent.parent / 'aster-sdk',
-]
-SDK = next(
-    (candidate.resolve() for candidate in sdk_candidates
-     if candidate is not None and (candidate / 'tools' / 'icon_convert.py').is_file()),
-    None,
-)
-if SDK is None:
-    raise SystemExit('SDK not found; set ASTER_SDK to a directory containing tools/icon_convert.py')
+sys.path.insert(0, str(ROOT.parent / 'tools'))
+from workspace_paths import resolve_sdk
+SDK = resolve_sdk(None, ROOT.parent, Path('tools/icon_convert.py'))
 DEP = ROOT / 'artifacts/deps'
 DEP.mkdir(parents=True, exist_ok=True)
 FILES = [
