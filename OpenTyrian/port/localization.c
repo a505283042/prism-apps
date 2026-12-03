@@ -141,6 +141,12 @@ static uint16_t native_blend(uint16_t bg, uint16_t fg, unsigned a)
     return (r << 11) | (g << 5) | b;
 }
 
+static int native_origin(int coordinate, int extent, int source_extent)
+{
+    int scaled = coordinate * extent;
+    return scaled >= 0 ? (scaled + source_extent - 1) / source_extent : scaled / source_extent;
+}
+
 void tyrian_zh_present(uint16_t *out, unsigned pitch, const uint8_t *source,
                        const uint16_t *palette)
 {
@@ -150,16 +156,18 @@ void tyrian_zh_present(uint16_t *out, unsigned pitch, const uint8_t *source,
             continue;
         unsigned n = zh_sizes[g->font], size = zh_native_sizes[g->font];
         const uint8_t *bits = zh_native_bits[g->font] + g->glyph * zh_native_stride[g->font];
-        int left = g->x * 3 / 2, top = g->y * 3 / 2;
+        int left = native_origin(g->x, PAD_W, 320);
+        int top = native_origin(g->y, PAD_GAME_H, 200);
         for (unsigned yy = 0; yy < size; yy++)
             for (unsigned xx = 0; xx < size; xx++) {
                 int dx = left + xx, dy = top + yy;
                 if (dx < 0 || dx >= PAD_W || dy < 0 || dy >= PAD_GAME_H)
                     continue;
-                int sx = dx * 2 / 3 - g->x, sy = dy * 2 / 3 - g->y;
+                int source_x = dx * 320 / PAD_W, source_y = dy * 200 / PAD_GAME_H;
+                int sx = source_x - g->x, sy = source_y - g->y;
                 uint8_t bg = (sx >= 0 && sx < (int)n && sy >= 0 && sy < (int)n)
                                  ? g->background[sy * n + sx]
-                                 : source[(dy * 2 / 3) * 320 + dx * 2 / 3];
+                                 : source[source_y * 320 + source_x];
                 unsigned bit = yy * size + xx, a = (bits[bit / 4] >> ((bit % 4) * 2)) & 3;
                 unsigned edge = a;
                 for (int oy = -1; oy <= 1; oy++)

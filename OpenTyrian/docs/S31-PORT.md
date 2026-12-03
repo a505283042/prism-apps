@@ -1,6 +1,6 @@
 # OpenTyrian — FAKE POD NANO PRO S31 port
 
-Status: **initial port in progress; host tests and device acceptance pending**.
+Status: **host build and focused tests pass; launch and menu rendering observed on S31; full device acceptance pending**.
 
 ## Target
 
@@ -31,4 +31,11 @@ The source assets are stored on the app data volume; the 33 MiB resource tree is
 4. Verify the package manifest declares `fakepod-s31`, ABI 4.5 and AOT target 2.
 5. Install on the S31 and verify launch, menus, touch, music, effects, save data, pause/resume and memory logs.
 
-No physical-device acceptance is claimed by this initial code change.
+## 2026-12-04 checkpoint
+
+- Baseline branch head: `3e6d29276cdd4ce335357a669cbe8fae8d7db0f5`. This checkpoint adds the viewport-aligned Chinese glyph fix, its regression test, and the S31 Store variant metadata.
+- Ubuntu host validation: 10 focused OpenTyrian control, localization, glyph, and workspace-path tests passed. The Prism SDK RISC-V AOT build and `verify_ast.py` passed with ABI 4.5, board `fakepod-s31`, and AOT target 2. The corrected AST SHA-256 is `706230A982986B7C0F9E7CEA3C219AADFE0EA3D8EDD0F5BDBAFE74BBDBFACAD2`.
+- The first device launch showed the original Tyrian data missing after a package-only serial install. The 193 prepared resource files were copied to the active `.v0/assets` directory for testing, with matching SHA-256 hashes. The game then launched.
+- The Chinese title-menu labels initially had a shadow/duplicate image because native glyph placement still used the old 480×300 scale while the S31 viewport is 460×287. The local fix uses the actual viewport mapping and adds a regression that checks removal of the enlarged low-resolution glyph pixels. The corrected AST was installed from the SD card, and the same 193 resources were copied into the new active `.v1/assets` directory with matching hashes. The user reported that the menu text now looks correct.
+- The Store downloaded all 194 package/resource files from a local test server, but its bundled install failed; the exact device error code was not retained. Two serial package transfers timed out with `ERR -110`. Installing the corrected AST from `/SD:/aster/install/aster.opentyrian.ast` through the device shell succeeded. Manual asset copying is a test setup, not proof that the Store bundle installer works.
+- Music, effects, saves, pause/resume, and sustained memory behavior have not yet been checked on the S31. Do not claim full device acceptance or publish this variant until these checks and the Store bundle installation are resolved.

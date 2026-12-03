@@ -5,12 +5,12 @@ id = "aster.opentyrian"
 target = "riscv"
 package = "dist/riscv/aster.opentyrian.ast"
 resources = "dist/resources"
-boards = ["osptek-p4-st7102"]
-screens = [[480, 480]]
+boards = ["fakepod-s31"]
+screens = [[460, 460]]
 
 [[variants]]
 target = "wasm"
 package = "build/sim/dist/riscv/aster.opentyrian.ast"
 resources = "dist/resources"
 boards = ["aster.simulator"]
-screens = [[480, 480]]
+screens = [[460, 460]]

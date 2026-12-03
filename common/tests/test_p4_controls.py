@@ -43,9 +43,19 @@ int main(void){
  uint16_t out[460*460],palette[256];for(int i=0;i<256;i++)palette[i]=0;palette[17]=0x0842;palette[252]=0xffff;
  for(int i=0;i<460*460;i++)out[i]=0x0842;
  tyrian_zh_present(out,460,copy,palette);int ink=0,aa=0;
- for(int y=0;y<460;y++)for(int x=0;x<460;x++)if(out[y*460+x]!=0x0842){assert(x>=30&&x<90&&y>=85&&y<100);ink++;if(out[y*460+x]!=0xffff)aa++;}
+ for(int y=0;y<460;y++)for(int x=0;x<460;x++)if(out[y*460+x]!=0x0842){assert(x>=29&&x<90&&y>=84&&y<100);ink++;if(out[y*460+x]!=0xffff)aa++;}
  assert(ink>50&&aa>10);
+ for(int y=0;y<460;y++)for(int x=0;x<460;x++)out[y*460+x]=0x0842;
+ int original_ink=0;
+ for(int y=0;y<287;y++)for(int x=0;x<460;x++){
+  out[(y+40)*460+x]=palette[copy[(y*200/287)*320+x*320/460]];
+  if(out[(y+40)*460+x]==0xffff)original_ink++;
+ }
+ assert(original_ink>50);
+ palette[252]=0;tyrian_zh_present(out,460,copy,palette);
+ for(int y=40;y<327;y++)for(int x=0;x<460;x++)assert(out[y*460+x]!=0xffff);
  /* A copied VGA background retains native glyphs; palette fades also apply. */
+ for(int i=0;i<460*460;i++)out[i]=0;
  palette[17]=palette[252]=0;tyrian_zh_present(out,460,copy,palette);
  for(int y=85;y<100;y++)for(int x=30;x<90;x++)assert(!out[y*460+x]);
  /* Engine overwrite invalidates old text; it must not reappear next frame. */
