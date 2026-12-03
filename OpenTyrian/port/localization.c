@@ -154,7 +154,7 @@ void tyrian_zh_present(uint16_t *out, unsigned pitch, const uint8_t *source,
         for (unsigned yy = 0; yy < size; yy++)
             for (unsigned xx = 0; xx < size; xx++) {
                 int dx = left + xx, dy = top + yy;
-                if (dx < 0 || dx >= 480 || dy < 0 || dy >= 300)
+                if (dx < 0 || dx >= PAD_W || dy < 0 || dy >= PAD_GAME_H)
                     continue;
                 int sx = dx * 2 / 3 - g->x, sy = dy * 2 / 3 - g->y;
                 uint8_t bg = (sx >= 0 && sx < (int)n && sy >= 0 && sy < (int)n)
