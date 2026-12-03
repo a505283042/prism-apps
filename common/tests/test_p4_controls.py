@@ -47,10 +47,10 @@ int main(void){
  assert(ink>50&&aa>10);
  /* A copied VGA background retains native glyphs; palette fades also apply. */
  palette[17]=palette[252]=0;tyrian_zh_present(out,460,copy,palette);
- for(int y=85;y<100;y++)for(int x=30;x<90;x++)assert(!out[y*480+x]);
+ for(int y=85;y<100;y++)for(int x=30;x<90;x++)assert(!out[y*460+x]);
  /* Engine overwrite invalidates old text; it must not reappear next frame. */
  memset(copy,17,sizeof(copy));for(int i=0;i<460*460;i++)out[i]=0x1234;
- tyrian_zh_present(out,480,copy,palette);for(int i=0;i<480*480;i++)assert(out[i]==0x1234);
+ tyrian_zh_present(out,460,copy,palette);for(int i=0;i<460*460;i++)assert(out[i]==0x1234);
  return 0;
 }
 ''')
