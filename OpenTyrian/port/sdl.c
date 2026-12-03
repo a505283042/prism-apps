@@ -2,7 +2,7 @@
  * A small SDL service adapter, not a second implementation of game rules. */
 #include "tyrian_port.h"
 #include <aster_gfx_engine.h>
-#include "../../common/p4_gamepad.h"
+#include "../../common/s31_gamepad.h"
 #include <SDL.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -139,17 +139,17 @@ static void key_event(SDL_Scancode s, int on)
 static int touch_bits(unsigned x, unsigned y)
 {
     int b = 0;
-    if (pad_circle(x, y, 404, 422, 43))
+    if (pad_circle(x, y, 387, 404, 41))
         b |= 16;
-    if (pad_box(x, y, 194, 350, 112, 44))
+    if (pad_box(x, y, 184, 335, 108, 42))
         b |= 32;
-    if (pad_circle(x, y, 224, 438, 28))
+    if (pad_circle(x, y, 215, 420, 27))
         b |= 64;
-    if (pad_circle(x, y, 290, 438, 28))
+    if (pad_circle(x, y, 278, 420, 27))
         b |= 128;
-    if (pad_box(x, y, 388, 6, 84, 28))
+    if (pad_box(x, y, 371, 6, 80, 28))
         b |= 256;
-    if (pad_box(x, y, 302, 6, 78, 28))
+    if (pad_box(x, y, 289, 6, 75, 28))
         b |= 512;
     return b;
 }
@@ -210,7 +210,7 @@ void tyrian_input(const aster_event_t *ev)
                 for (unsigned j = 0; j < 10; j++)
                     if (j != (unsigned)slot && contacts[j].active && contacts[j].joystick)
                         owned = 1;
-                contacts[slot].joystick = !owned && pad_circle(x, y, PAD_X, PAD_Y, 62);
+                contacts[slot].joystick = !owned && pad_circle(x, y, PAD_X, PAD_Y, PAD_STICK_HIT_RADIUS);
                 contacts[slot].mask = touch_bits(x, y);
             }
             contacts[slot].bits = contacts[slot].joystick
@@ -658,13 +658,13 @@ void tyrian_overlay(uint16_t *pixels, unsigned pitch, unsigned w, unsigned h)
     int dy = active ? joy_y : (state[SDL_SCANCODE_DOWN] - state[SDL_SCANCODE_UP]) * 22;
     pad_base(&g, "OPENTYRIAN", 0x34fd);
     pad_stick(&g, dx, dy, active, 0x34fd);
-    pad_top_button(&g, 302, 78, "PAUSE", state[SDL_SCANCODE_P], 0x34fd);
-    pad_top_button(&g, 388, 84, "BACK", state[SDL_SCANCODE_ESCAPE], 0xc32a);
-    pad_action(&g, 404, 422, 39, "FIRE", NULL, state[SDL_SCANCODE_SPACE], 0xfd0a);
-    pad_action(&g, 224, 438, 24, "L", NULL, state[SDL_SCANCODE_LCTRL], 0x3d5f);
-    pad_action(&g, 290, 438, 24, "R", NULL, state[SDL_SCANCODE_LALT], 0x3d5f);
-    pad_round(&g, 194, 350, 112, 44, 10, state[SDL_SCANCODE_RETURN] ? 0x34fd : 0x2948);
-    tyrian_zh_rgb(pixels, pitch, 234, 364, "确认", 0xffff);
-    tyrian_zh_rgb(pixels, pitch, 388, 438, "射击", 0xffff);
-    pad_center(&g, 257, 402, "SIDEKICKS", 1, 0x9cd3);
+    pad_top_button(&g, 289, 75, "PAUSE", state[SDL_SCANCODE_P], 0x34fd);
+    pad_top_button(&g, 371, 80, "BACK", state[SDL_SCANCODE_ESCAPE], 0xc32a);
+    pad_action(&g, 387, 404, 37, "FIRE", NULL, state[SDL_SCANCODE_SPACE], 0xfd0a);
+    pad_action(&g, 215, 420, 23, "L", NULL, state[SDL_SCANCODE_LCTRL], 0x3d5f);
+    pad_action(&g, 278, 420, 23, "R", NULL, state[SDL_SCANCODE_LALT], 0x3d5f);
+    pad_round(&g, 184, 335, 108, 42, 10, state[SDL_SCANCODE_RETURN] ? 0x34fd : 0x2948);
+    tyrian_zh_rgb(pixels, pitch, 220, 349, "确认", 0xffff);
+    tyrian_zh_rgb(pixels, pitch, 371, 420, "射击", 0xffff);
+    pad_center(&g, 246, 385, "SIDEKICKS", 1, 0x9cd3);
 }
