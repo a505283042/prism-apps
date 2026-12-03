@@ -43,13 +43,13 @@ int main(void){
  uint16_t out[460*460],palette[256];for(int i=0;i<256;i++)palette[i]=0;palette[17]=0x0842;palette[252]=0xffff;
  for(int i=0;i<460*460;i++)out[i]=0x0842;
  tyrian_zh_present(out,460,copy,palette);int ink=0,aa=0;
- for(int y=0;y<460;y++)for(int x=0;x<460;x++)if(out[y*480+x]!=0x0842){assert(x>=30&&x<90&&y>=85&&y<100);ink++;if(out[y*480+x]!=0xffff)aa++;}
+ for(int y=0;y<460;y++)for(int x=0;x<460;x++)if(out[y*460+x]!=0x0842){assert(x>=30&&x<90&&y>=85&&y<100);ink++;if(out[y*460+x]!=0xffff)aa++;}
  assert(ink>50&&aa>10);
  /* A copied VGA background retains native glyphs; palette fades also apply. */
- palette[17]=palette[252]=0;tyrian_zh_present(out,480,copy,palette);
+ palette[17]=palette[252]=0;tyrian_zh_present(out,460,copy,palette);
  for(int y=85;y<100;y++)for(int x=30;x<90;x++)assert(!out[y*480+x]);
  /* Engine overwrite invalidates old text; it must not reappear next frame. */
- memset(copy,17,sizeof(copy));for(int i=0;i<480*480;i++)out[i]=0x1234;
+ memset(copy,17,sizeof(copy));for(int i=0;i<460*460;i++)out[i]=0x1234;
  tyrian_zh_present(out,480,copy,palette);for(int i=0;i<480*480;i++)assert(out[i]==0x1234);
  return 0;
 }
