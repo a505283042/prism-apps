@@ -10,8 +10,10 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parent / 'tools'))
+from workspace_paths import resolve_sdk
 ENGINE = ROOT / 'sdlpal-aster'
-SDK = Path(os.environ.get('ASTER_SDK', ROOT.parent.parent / 'aster-sdk'))
+SDK = resolve_sdk(None, ROOT.parent)
 sys.path.insert(0, str(SDK / 'tools'))
 import build
 import aster_board
