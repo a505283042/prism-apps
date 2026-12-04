@@ -1,6 +1,6 @@
-# Aster APPS
+# Prism APPS
 
-Aster 应用项目集合：一个应用对应一个独立文件夹，项目代码、素材原件、工具与文档放在各自项目内。
+从 Aster APPS 完整继承的应用项目集合；现有 APP ID 和公开 ABI 保持兼容。一个应用对应一个独立文件夹，项目代码、素材原件、工具与文档放在各自项目内。[0b 迁移验收记录](docs/migration-0b-validation.zh-CN.md)列出来源提交与测试结果。
 
 ## 应用与支持设备
 
