@@ -1,0 +1,28 @@
+# Prism S31 compatibility manifest; source is prepared from a pinned local checkout.
+[app]
+id = "aster.chromaimpact"
+name = "極彩夜行·重击"
+description = "PrismOS S31 compatibility build"
+version = "1.4.1"
+abi = "4.5.0"
+abi_min = "4.5"
+aot = true
+optimize = "O3"
+orientation = "portrait"
+category = "game"
+stack = 65536
+initial_memory = 5505024
+max_memory = 6291456
+heap = 786432
+requires = ["display", "touch", "filesystem", "audio-out", "audio-effects", "audio-effects-memory"]
+permissions = ["fs"]
+supported_boards = ["fakepod-s31", "aster.simulator"]
+icon = "res/icon.bin"
+# All runtime data is staged as an independent resource tree, NOT in AST.
+assets = []
+
+[sdk]
+target = "riscv"
+
+[build]
+cflags = ["-mbulk-memory", "-Werror"]

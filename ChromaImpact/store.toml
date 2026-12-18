@@ -1,0 +1,17 @@
+id = "aster.chromaimpact"
+
+# Local development only. Do not add a verified board or publish publicly
+# until the S31 acceptance and independent asset permissions are confirmed.
+[[variants]]
+target = "riscv"
+package = "dist/s31/aster.chromaimpact.ast"
+resources = "dist/s31/resources"
+boards = ["fakepod-s31"]
+screens = [[460, 460]]
+
+[[variants]]
+target = "wasm"
+package = "dist/sim/aster.chromaimpact.ast"
+resources = "dist/sim/resources"
+boards = ["aster.simulator", "fakepod-s31"]
+screens = [[460, 460], [480, 480]]
