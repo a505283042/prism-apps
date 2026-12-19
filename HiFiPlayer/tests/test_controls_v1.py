@@ -21,7 +21,7 @@ def between(start: str, end: str) -> str:
 
 class HiFiControlsV1(unittest.TestCase):
     def test_version_and_460_canvas(self):
-        self.assertIn('version = "0.5.0-alpha.10"', MANIFEST)
+        self.assertIn('version = "0.5.0-alpha.12"', MANIFEST)
         self.assertIn("DESIGN = 460", SRC)
 
     def test_seek_bar_render_and_touch_are_consistent(self):
@@ -57,6 +57,20 @@ class HiFiControlsV1(unittest.TestCase):
         self.assertIn("triangle(", mode)
         self.assertNotIn('text(68, 367', mode)
 
+    def test_title_and_transport_are_directly_on_dimmed_cover(self):
+        playback = between("static void playback(void)", "static int next_lyric_group(")
+        title_and_transport = playback[:playback.index("box(60, PLAY_PROGRESS")]
+        self.assertNotIn("box(24, 15, 412, 78", playback)
+        self.assertNotIn("box(48, 158, 364, 78", playback)
+        self.assertNotRegex(title_and_transport, r"box\([^\n]*(?:panel|outline)\s*,")
+        self.assertIn("text(36, 26, 388, 30", playback)
+        self.assertIn("text(40, 61, 380, 21", playback)
+        self.assertIn("ASTER_GFX_NOBG", between("static void text_run(", "static void text("))
+        self.assertIn("cover_paint(surface, left, top, content_w, base, controls_visible)", playback)
+        self.assertIn("aster_ge_touch(&gfx, 0, 0, width, height)", playback)
+        for circle in ("circle(116, 194, 37", "circle(230, 194, 47", "circle(344, 194, 37"):
+            self.assertIn(circle, playback)
+
     def test_queue_number_width_and_transport_spacing(self):
         info = between("static void playback_audio_info(", "/* Two fully distinct album states")
         self.assertIn('"%u / %u · %s · %s"', info)
@@ -84,9 +98,9 @@ class HiFiControlsV1(unittest.TestCase):
         self.assertIn("text(199, 400, 106, 20, white, name, CENTER)", indicator)
         self.assertNotIn("aster_device_audio_set_volume", indicator)
         playback = between("static void playback(void)", "static int next_lyric_group(")
-        self.assertIn("playback_source_indicator(white);", playback)
+        self.assertIn("playback_source_indicator(accent);", playback)
         self.assertNotIn("playback_status_pills", SRC)
-        self.assertEqual(playback.count("playback_source_indicator(white);"), 1)
+        self.assertEqual(playback.count("playback_source_indicator(accent);"), 1)
         self.assertIn("box(48, 382, 60, 60", playback)
         self.assertIn("box(352, 382, 60, 60", playback)
 
@@ -98,7 +112,7 @@ class HiFiControlsV1(unittest.TestCase):
         self.assertIn("if (*by)", playback)
         self.assertIn("text(40, 61, 380, 21, secondary, by, CENTER)", playback)
         self.assertNotIn("*by ? by : source_label()", playback)
-        self.assertIn("playback_source_indicator(white);", playback)
+        self.assertIn("playback_source_indicator(accent);", playback)
 
 
     def test_idle_next_previous_bootstrap_from_persistent_track(self):

@@ -4,6 +4,7 @@
 #include "cover.h"
 #include "flac_lyrics.h"
 #include "lrc.h"
+#include "lyric_tap.h"
 #include "music_catalog.h"
 #include "music_browser.h"
 #include "music_groups.h"
@@ -120,6 +121,29 @@ static bool firmware_auto_next(void)
 }
 static uint32_t shuffle_seed = 0x6b7b3d29;
 static enum page page = PLAYBACK;
+static uint32_t ui_framerate;
+static bool media_in_use(void);
+
+static bool streaming_audio(void)
+{
+    return player.state == ASTER_PLAYER_PLAYING || player.state == ASTER_PLAYER_PAUSED;
+}
+
+static bool high_rate_audio(void)
+{
+    return streaming_audio() && player.rate >= 88200u;
+}
+
+static void update_ui_performance(void)
+{
+    /* Give the decoder more scheduling time at 88.2/96 kHz while keeping
+     * animated lyric pages at their normal frame rate. */
+    uint32_t target = high_rate_audio() && page != PAPER && page != LYRICS ? 24u : 30u;
+    if (target != ui_framerate) {
+        aster_app_set_framerate(target);
+        ui_framerate = target;
+    }
+}
 static char current_file[256], queued_file[256];
 static uint32_t catalog_generation;
 static bool lookup_was_ready;
@@ -174,6 +198,8 @@ static enum lyric_effect motion_effect = LYRIC_EFFECT_COUNT;
 static uint32_t motion_began;
 static bool motion_leaving, motion_transition;
 static bool imu_available;
+static lyric_tap_t lyric_tap;
+static uint32_t secondary_touches;
 static shake_t shake;
 static uint32_t shake_after, imu_sequence, imu_retry_at;
 
@@ -554,10 +580,10 @@ static void scan_start(void)
 static void scan_tick(void)
 {
     /* Never run bulk HIF2/HFD1 filesystem tasks concurrently with audio. */
-    if(player.state!=ASTER_PLAYER_PLAYING)
+    if(!media_in_use())
         hifi_catalog_tick();
     hifi_browser_progress_t before=hifi_browser_progress();
-    if(player.state!=ASTER_PLAYER_PLAYING)
+    if(!media_in_use())
         hifi_browser_tick();
     hifi_browser_progress_t after=hifi_browser_progress();
     if(page==LIBRARY && (before.ready!=after.ready ||
@@ -860,6 +886,7 @@ static void set_page(enum page target)
 {
     if (page == target)
         return;
+    lyric_tap_reset(&lyric_tap);
     if (page == PAPER || target == PAPER) {
         uint32_t now = aster_time_now_ms();
         memset(&shake, 0, sizeof(shake));
@@ -898,6 +925,28 @@ static enum lyric_effect pick_lyric_effect(uint32_t now, uint32_t sequence)
     return (enum lyric_effect)((motion_effect + step) % LYRIC_EFFECT_COUNT);
 }
 
+static void toggle_motion(uint32_t now, uint32_t sequence)
+{
+    lyric_tap_reset(&lyric_tap);
+    if (page != PAPER) {
+        motion_origin = page;
+        motion_effect = pick_lyric_effect(now, sequence);
+        set_page(PAPER);
+        paper_line = -2; /* Prepare the opening frame even during a lyric gap. */
+        paper_style = paper_previous = (unsigned)motion_effect * LYRIC_VARIANTS;
+    } else {
+        motion_leaving = true;
+    }
+    motion_began = now;
+    motion_transition = true;
+    shake_after = now + LYRIC_ENTER_MS;
+    shake.wait_for_rest = true;
+    shake.last_sample = now;
+    shake.rest_ms = 0;
+    dirty = true;
+    aster_printf("HiFi lyric motion effect=%u return=%u", (unsigned)motion_effect, motion_leaving);
+}
+
 static void shake_poll(uint32_t now)
 {
     if (motion_leaving || finger.down || (!imu_available && (int32_t)(now - imu_retry_at) < 0))
@@ -920,23 +969,7 @@ static void shake_poll(uint32_t now)
     imu_sequence = sample.sequence;
     if (!shake_update(&shake, sample.accel, now) || (int32_t)(now - shake_after) < 0)
         return;
-    if (page != PAPER) {
-        motion_origin = page;
-        motion_effect = pick_lyric_effect(now, sample.sequence);
-        set_page(PAPER);
-        paper_line = -2; /* Prepare the opening frame even during a lyric gap. */
-        paper_style = paper_previous = (unsigned)motion_effect * LYRIC_VARIANTS;
-    } else {
-        motion_leaving = true;
-    }
-    motion_began = now;
-    motion_transition = true;
-    shake_after = now + LYRIC_ENTER_MS;
-    shake.wait_for_rest = true;
-    shake.last_sample = now;
-    shake.rest_ms = 0;
-    dirty = true;
-    aster_printf("HiFi lyric shake effect=%u return=%u", (unsigned)motion_effect, motion_leaving);
+    toggle_motion(now, sample.sequence);
 }
 
 static const char *source_label(void)
@@ -1148,7 +1181,10 @@ static void playback(void)
     const uint16_t secondary = RGB(212, 218, 224);
     const uint16_t tertiary = RGB(156, 166, 180);
     const uint16_t dark = RGB(20, 27, 36);
-    const uint16_t bar = RGB(90, 94, 103);
+    const uint16_t bar = RGB(65, 83, 103);
+    const uint16_t panel = RGB(18, 29, 43);
+    const uint16_t outline = RGB(69, 93, 119);
+    const uint16_t accent = RGB(116, 201, 255);
     char name[256], stamp[24];
 
     if (cover_paint(surface, left, top, content_w, base, controls_visible))
@@ -1170,9 +1206,9 @@ static void playback(void)
 
     /* Give each 74px side button 30px of clear space from the 94px
      * centre button (was 14px), without moving the centre control. */
-    circle(116, 194, 37, RGB(90, 95, 105));
-    circle(344, 194, 37, RGB(90, 95, 105));
-    circle(230, 194, 47, RGB(233, 236, 240));
+    circle(116, 194, 37, RGB(39, 58, 78));
+    circle(344, 194, 37, RGB(39, 58, 78));
+    circle(230, 194, 47, RGB(235, 243, 250));
     box(103, 182, 5, 24, 1, white, false);
     triangle(110, 194, 129, 182, 129, 206, white);
     triangle(331, 182, 351, 194, 331, 206, white);
@@ -1190,9 +1226,9 @@ static void playback(void)
         pos = player.duration_ms;
     int filled = player.duration_ms ? (int)((uint64_t)pos * 340 / player.duration_ms) : 0;
     if (filled)
-        box(60, PLAY_PROGRESS, filled, 10, 5, white, false);
+        box(60, PLAY_PROGRESS, filled, 10, 5, accent, false);
     if (can_seek())
-        circle(60 + filled, PLAY_PROGRESS + 5, 9, white);
+        circle(60 + filled, PLAY_PROGRESS + 5, 9, accent);
     clock_text(stamp, pos);
     text(60, 306, 110, 18, secondary, has_position() ? stamp : "--:--", LEFT);
     clock_text(stamp, player.duration_ms);
@@ -1201,18 +1237,20 @@ static void playback(void)
     /* Bottom triplet: queue mode | currently active audio path | track list.
      * Only one wired / BT RX / BT TX source is shown. Quick-settings owns
      * volume, and errors/notifications remain the existing transient toast. */
-    box(48, 382, 60, 60, 16, RGB(56, 62, 72), false);
-    playback_source_indicator(white);
-    box(352, 382, 60, 60, 16, RGB(56, 62, 72), false);
-    mode_icon(white);
-    list_icon(white);
+    box(48, 382, 60, 60, 16, panel, false);
+    box(48, 382, 60, 60, 16, outline, true);
+    playback_source_indicator(accent);
+    box(352, 382, 60, 60, 16, panel, false);
+    box(352, 382, 60, 60, 16, outline, true);
+    mode_icon(accent);
+    list_icon(accent);
     const char *mode_name = bluetooth_input() ? "手机" :
                             firmware_auto_next() && !firmware_queue_mode() ? "固件" :
                             playback_mode == ORDER_SHUFFLE ? "随机" :
                             playback_mode == ORDER_REPEAT_ONE ? "单曲" :
                             playback_mode == ORDER_REPEAT_ALL ? "全部" : "顺序";
-    text(48, 421, 60, 14, white, mode_name, CENTER);
-    text(352, 421, 60, 14, white, "列表", CENTER);
+    text(48, 421, 60, 14, secondary, mode_name, CENTER);
+    text(352, 421, 60, 14, secondary, "列表", CENTER);
 }
 
 static int next_lyric_group(int first)
@@ -1740,6 +1778,8 @@ static void library(void)
     } else if (!visible && !folder_view && !group_type && !catalog.scanning) {
         text(26,200,408,19,ink,"曲库暂无音乐",CENTER);
         text(26,236,408,16,muted,"将 MP3、FLAC 或 WAV 放入 music 目录",CENTER);
+        box(126, 274, 208, 45, 10, chrome, false);
+        text(126, 284, 208, 20, gold, "试听示例", CENTER);
     } else if (!visible && library_scanned) {
         text(26,200,408,19,muted,"当前分类没有歌曲",CENTER);
     }
@@ -1849,6 +1889,9 @@ static int hit(int x, int y)
             };
             return scope_ids[(x-10)/88];
         }
+        if (library_mode == LIBRARY_ALL_TRACKS && library_scanned && !track_count &&
+            !hifi_catalog_status().scanning && x >= 126 && x < 334 && y >= 274 && y < 319)
+            return DEMO;
         if (y >= ROW_TOP && y < LIBRARY_PAGER && x >= 8 && x < DESIGN - 8)
             return TRACK_FIRST + (y - ROW_TOP) / ROW_H;
         if (y >= LIBRARY_PAGER && y < CONTENT_END && x >= 0 && x < 150)
@@ -2237,6 +2280,7 @@ static void touch(const aster_event_t *event)
     int x = ((int)event->u.touch.x - left) * DESIGN / (int)content_w;
     int y = ((int)event->u.touch.y - top) * DESIGN / (int)content_h;
     uint32_t action = event->u.touch.action;
+    uint32_t at = (uint32_t)event->timestamp_ms;
     if (action == ASTER_TOUCH_DOWN) {
         finger.down = true;
         finger.moved = finger.rejected = false;
@@ -2245,6 +2289,10 @@ static void touch(const aster_event_t *event)
         finger.control = hit(x, y);
         finger.page_swipe =
             page_swipe_area(y) && finger.control != DEMO;
+        /* S31 keeps shake support; lyric-body double tap is an explicit alternative. */
+        lyric_tap_begin(&lyric_tap, (page == LYRICS || page == PAPER) &&
+                        !motion_leaving && !motion_transition && !secondary_touches &&
+                        finger.control == NONE && finger.page_swipe && x >= 0 && x < DESIGN, at);
         if (finger.control == SEEK)
             slider(SEEK, x);
         dirty = true;
@@ -2256,8 +2304,12 @@ static void touch(const aster_event_t *event)
     int ax = abs_i(dx), ay = abs_i(dy);
     int id = finger.control;
     bool is_slider = id == SEEK;
-    if (!page_swipe_area(y))
-        finger.page_swipe = false;
+    if (!page_swipe_area(y) || x < 0 || x >= DESIGN) {
+        /* Keep the original page-swipe decision for horizontal swipes. */
+        if (!page_swipe_area(y))
+            finger.page_swipe = false;
+        lyric_tap_reset(&lyric_tap);
+    }
     if (ax > 12 || ay > 12) {
         if (!finger.moved && is_slider && ay > ax * 2) {
             finger.rejected = true;
@@ -2266,6 +2318,7 @@ static void touch(const aster_event_t *event)
             dirty = true;
         }
         finger.moved = true;
+        lyric_tap_reset(&lyric_tap);
     }
     if (action == ASTER_TOUCH_MOVE) {
         if (is_slider && !finger.rejected && finger.moved)
@@ -2276,6 +2329,10 @@ static void touch(const aster_event_t *event)
         return;
     finger.down = false;
     finger.control = NONE;
+    if (lyric_tap_end(&lyric_tap, x, y, at)) {
+        toggle_motion(aster_time_now_ms(), at);
+        return;
+    }
     if (is_slider && !finger.rejected) {
         slider(id, x);
         if (id == SEEK && seeking == SEEK_DRAG) {
@@ -2321,7 +2378,8 @@ static void touch(const aster_event_t *event)
 
 static void poll(uint32_t now)
 {
-    if (now - last_poll < (page == PAPER ? 50u : 150u))
+    uint32_t poll_interval = page == PAPER ? 50u : high_rate_audio() ? 200u : 150u;
+    if (now - last_poll < poll_interval)
         return;
     last_poll = now;
     aster_player_info_t next = {.size = sizeof(next), .version = 1};
@@ -2335,6 +2393,7 @@ static void poll(uint32_t now)
             queued_file[0] = 0;
             start_busy = false;
             seeking = SEEK_IDLE;
+            lyric_tap_reset(&lyric_tap);
             finger.down = false;
             finger.control = NONE;
             confirmed_media_track[0] = 0;
@@ -2423,7 +2482,8 @@ ASTER_APP_EXPORT int aster_app_init(void)
     automatic_next();
     sync_media();
     imu_retry_at = aster_time_now_ms();
-    aster_app_set_framerate(30);
+    ui_framerate = 30;
+    aster_app_set_framerate(ui_framerate);
     aster_printf("HiFi home ready: tap empty art to toggle original/dim");
     dirty = true;
     aster_printf("HiFi init %ux%u caps=%u", width, height, player.capabilities);
@@ -2449,8 +2509,8 @@ ASTER_APP_EXPORT void aster_app_event(const aster_event_t *event)
          * metadata SD reads while browsing the library or playback is idle.
          * Never probe audio tags in the background of a playing cover or
          * animated lyrics page. In library, pace at 240 ms per song. */
-        if (page==LIBRARY || player.state!=ASTER_PLAYER_PLAYING)
-            hifi_groups_tick(player.state==ASTER_PLAYER_PLAYING);
+        if (!media_in_use())
+            hifi_groups_tick(false);
         if (page==LIBRARY && library_group_mode() &&
             (hifi_groups_ready()!=meta_was_ready ||
              hifi_groups_processed()/8u!=meta_before/8u)) {
@@ -2463,10 +2523,13 @@ ASTER_APP_EXPORT void aster_app_event(const aster_event_t *event)
         }
         lyrics_tick(now);
         paper_tick(now);
-        if (cover_tick(DESIGN) && page == PLAYBACK) {
+        /* Cover extraction seeks through music files. At 88.2/96 kHz it waits
+         * for an idle decoder. Lower-rate playback keeps the old behavior. */
+        if ((!streaming_audio() || !high_rate_audio()) && cover_tick(DESIGN) && page == PLAYBACK) {
             bright_pending = true;
             dirty = true;
         }
+        update_ui_performance();
         uint32_t second = position() / 1000;
         if (visible_second != second) {
             visible_second = second;
@@ -2483,14 +2546,27 @@ ASTER_APP_EXPORT void aster_app_event(const aster_event_t *event)
             draw(now);
             dirty = false;
         }
-    } else if (event->type == ASTER_EVENT_TOUCH && event->u.touch.slot == 0)
-        touch(event);
-    else if (event->type == ASTER_EVENT_KEY && event->u.key.pressed && event->u.key.code == 1)
+    } else if (event->type == ASTER_EVENT_TOUCH) {
+        uint32_t slot = event->u.touch.slot;
+        if (slot == 0) {
+            touch(event);
+        } else {
+            /* Secondary fingers cancel only the lyric gesture, not transport or seek. */
+            if (event->u.touch.action == ASTER_TOUCH_DOWN) {
+                if (slot < 32u) secondary_touches |= 1u << slot;
+                lyric_tap_reset(&lyric_tap);
+            } else if (event->u.touch.action == ASTER_TOUCH_UP && slot < 32u) {
+                secondary_touches &= ~(1u << slot);
+            }
+        }
+    } else if (event->type == ASTER_EVENT_KEY && event->u.key.pressed && event->u.key.code == 1)
         aster_app_exit(0);
 }
 
 ASTER_APP_EXPORT void aster_app_pause(void)
 {
+    lyric_tap_reset(&lyric_tap);
+    secondary_touches = 0;
     memset(&finger, 0, sizeof(finger));
     memset(&shake, 0, sizeof(shake));
     seeking = SEEK_IDLE;

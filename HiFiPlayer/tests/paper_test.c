@@ -7,7 +7,10 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { SIDE = 460 };
+#ifndef TEST_SCREEN_SIZE
+#define TEST_SCREEN_SIZE 460
+#endif
+enum { SIDE = TEST_SCREEN_SIZE, DESIGN_SIDE = 460 };
 static FILE *asset;
 static bool shared_font_available;
 /* Both virtual sources map to checked-in font assets for host testing.
@@ -134,8 +137,8 @@ static void check_words(const char *text, unsigned scene)
         assert(g->word_end > i && g->word_end <= n);
         if (g->codepoint == ' ')
             continue;
-        assert(g->pose.x >= 10 && g->pose.x <= SIDE - 10);
-        assert(g->pose.y >= g->pose.em / 2 && g->pose.y <= SIDE - g->pose.em / 2);
+        assert(g->pose.x >= 10 && g->pose.x <= DESIGN_SIDE - 10);
+        assert(g->pose.y >= g->pose.em / 2 && g->pose.y <= DESIGN_SIDE - g->pose.em / 2);
         if (i && lyric_latin(g->codepoint) &&
             (lyric_latin(glyphs[i - 1].codepoint) || glyphs[i - 1].codepoint == 0x2019 ||
              glyphs[i - 1].codepoint == '\'' || glyphs[i - 1].codepoint == '-')) {
