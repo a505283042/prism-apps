@@ -23,7 +23,7 @@ class HighRatePlayback(unittest.TestCase):
         self.assertEqual(scan.count("if(!media_in_use())"), 2)
         frame = SRC[SRC.index("ASTER_APP_EXPORT void aster_app_event"):
                     SRC.index("ASTER_APP_EXPORT void aster_app_pause")]
-        self.assertIn("if (!media_in_use()\\n            hifi_groups_tick(false);", frame)
+        self.assertIn("if (!media_in_use()\n            hifi_groups_tick(false);", frame)
         self.assertIn("if (!streaming_audio() && cover_tick(DESIGN)", frame)
 
     def test_poll_interval_and_ui_profile_are_bounded(self):
