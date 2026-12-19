@@ -4,6 +4,7 @@
 #include "cover.h"
 #include "flac_lyrics.h"
 #include "lrc.h"
+#include "lyric_tap.h"
 #include "music_catalog.h"
 #include "music_browser.h"
 #include "music_groups.h"
@@ -174,6 +175,8 @@ static enum lyric_effect motion_effect = LYRIC_EFFECT_COUNT;
 static uint32_t motion_began;
 static bool motion_leaving, motion_transition;
 static bool imu_available;
+static lyric_tap_t lyric_tap;
+static uint32_t secondary_touches;
 static shake_t shake;
 static uint32_t shake_after, imu_sequence, imu_retry_at;
 
@@ -860,6 +863,7 @@ static void set_page(enum page target)
 {
     if (page == target)
         return;
+    lyric_tap_reset(&lyric_tap);
     if (page == PAPER || target == PAPER) {
         uint32_t now = aster_time_now_ms();
         memset(&shake, 0, sizeof(shake));
@@ -898,6 +902,28 @@ static enum lyric_effect pick_lyric_effect(uint32_t now, uint32_t sequence)
     return (enum lyric_effect)((motion_effect + step) % LYRIC_EFFECT_COUNT);
 }
 
+static void toggle_motion(uint32_t now, uint32_t sequence)
+{
+    lyric_tap_reset(&lyric_tap);
+    if (page != PAPER) {
+        motion_origin = page;
+        motion_effect = pick_lyric_effect(now, sequence);
+        set_page(PAPER);
+        paper_line = -2; /* Prepare the opening frame even during a lyric gap. */
+        paper_style = paper_previous = (unsigned)motion_effect * LYRIC_VARIANTS;
+    } else {
+        motion_leaving = true;
+    }
+    motion_began = now;
+    motion_transition = true;
+    shake_after = now + LYRIC_ENTER_MS;
+    shake.wait_for_rest = true;
+    shake.last_sample = now;
+    shake.rest_ms = 0;
+    dirty = true;
+    aster_printf("HiFi lyric motion effect=%u return=%u", (unsigned)motion_effect, motion_leaving);
+}
+
 static void shake_poll(uint32_t now)
 {
     if (motion_leaving || finger.down || (!imu_available && (int32_t)(now - imu_retry_at) < 0))
@@ -920,23 +946,7 @@ static void shake_poll(uint32_t now)
     imu_sequence = sample.sequence;
     if (!shake_update(&shake, sample.accel, now) || (int32_t)(now - shake_after) < 0)
         return;
-    if (page != PAPER) {
-        motion_origin = page;
-        motion_effect = pick_lyric_effect(now, sample.sequence);
-        set_page(PAPER);
-        paper_line = -2; /* Prepare the opening frame even during a lyric gap. */
-        paper_style = paper_previous = (unsigned)motion_effect * LYRIC_VARIANTS;
-    } else {
-        motion_leaving = true;
-    }
-    motion_began = now;
-    motion_transition = true;
-    shake_after = now + LYRIC_ENTER_MS;
-    shake.wait_for_rest = true;
-    shake.last_sample = now;
-    shake.rest_ms = 0;
-    dirty = true;
-    aster_printf("HiFi lyric shake effect=%u return=%u", (unsigned)motion_effect, motion_leaving);
+    toggle_motion(now, sample.sequence);
 }
 
 static const char *source_label(void)
@@ -1740,6 +1750,8 @@ static void library(void)
     } else if (!visible && !folder_view && !group_type && !catalog.scanning) {
         text(26,200,408,19,ink,"曲库暂无音乐",CENTER);
         text(26,236,408,16,muted,"将 MP3、FLAC 或 WAV 放入 music 目录",CENTER);
+        box(126, 274, 208, 45, 10, chrome, false);
+        text(126, 284, 208, 20, gold, "试听示例", CENTER);
     } else if (!visible && library_scanned) {
         text(26,200,408,19,muted,"当前分类没有歌曲",CENTER);
     }
@@ -1849,6 +1861,9 @@ static int hit(int x, int y)
             };
             return scope_ids[(x-10)/88];
         }
+        if (library_mode == LIBRARY_ALL_TRACKS && library_scanned && !track_count &&
+            !hifi_catalog_status().scanning && x >= 126 && x < 334 && y >= 274 && y < 319)
+            return DEMO;
         if (y >= ROW_TOP && y < LIBRARY_PAGER && x >= 8 && x < DESIGN - 8)
             return TRACK_FIRST + (y - ROW_TOP) / ROW_H;
         if (y >= LIBRARY_PAGER && y < CONTENT_END && x >= 0 && x < 150)
@@ -2237,6 +2252,7 @@ static void touch(const aster_event_t *event)
     int x = ((int)event->u.touch.x - left) * DESIGN / (int)content_w;
     int y = ((int)event->u.touch.y - top) * DESIGN / (int)content_h;
     uint32_t action = event->u.touch.action;
+    uint32_t at = (uint32_t)event->timestamp_ms;
     if (action == ASTER_TOUCH_DOWN) {
         finger.down = true;
         finger.moved = finger.rejected = false;
@@ -2245,6 +2261,10 @@ static void touch(const aster_event_t *event)
         finger.control = hit(x, y);
         finger.page_swipe =
             page_swipe_area(y) && finger.control != DEMO;
+        /* S31 keeps shake support; lyric-body double tap is an explicit alternative. */
+        lyric_tap_begin(&lyric_tap, (page == LYRICS || page == PAPER) &&
+                        !motion_leaving && !motion_transition && !secondary_touches &&
+                        finger.control == NONE && finger.page_swipe && x >= 0 && x < DESIGN, at);
         if (finger.control == SEEK)
             slider(SEEK, x);
         dirty = true;
@@ -2256,8 +2276,12 @@ static void touch(const aster_event_t *event)
     int ax = abs_i(dx), ay = abs_i(dy);
     int id = finger.control;
     bool is_slider = id == SEEK;
-    if (!page_swipe_area(y))
-        finger.page_swipe = false;
+    if (!page_swipe_area(y) || x < 0 || x >= DESIGN) {
+        /* Keep the original page-swipe decision for horizontal swipes. */
+        if (!page_swipe_area(y))
+            finger.page_swipe = false;
+        lyric_tap_reset(&lyric_tap);
+    }
     if (ax > 12 || ay > 12) {
         if (!finger.moved && is_slider && ay > ax * 2) {
             finger.rejected = true;
@@ -2266,6 +2290,7 @@ static void touch(const aster_event_t *event)
             dirty = true;
         }
         finger.moved = true;
+        lyric_tap_reset(&lyric_tap);
     }
     if (action == ASTER_TOUCH_MOVE) {
         if (is_slider && !finger.rejected && finger.moved)
@@ -2276,6 +2301,10 @@ static void touch(const aster_event_t *event)
         return;
     finger.down = false;
     finger.control = NONE;
+    if (lyric_tap_end(&lyric_tap, x, y, at)) {
+        toggle_motion(aster_time_now_ms(), at);
+        return;
+    }
     if (is_slider && !finger.rejected) {
         slider(id, x);
         if (id == SEEK && seeking == SEEK_DRAG) {
@@ -2335,6 +2364,7 @@ static void poll(uint32_t now)
             queued_file[0] = 0;
             start_busy = false;
             seeking = SEEK_IDLE;
+            lyric_tap_reset(&lyric_tap);
             finger.down = false;
             finger.control = NONE;
             confirmed_media_track[0] = 0;
@@ -2483,14 +2513,27 @@ ASTER_APP_EXPORT void aster_app_event(const aster_event_t *event)
             draw(now);
             dirty = false;
         }
-    } else if (event->type == ASTER_EVENT_TOUCH && event->u.touch.slot == 0)
-        touch(event);
-    else if (event->type == ASTER_EVENT_KEY && event->u.key.pressed && event->u.key.code == 1)
+    } else if (event->type == ASTER_EVENT_TOUCH) {
+        uint32_t slot = event->u.touch.slot;
+        if (slot == 0) {
+            touch(event);
+        } else {
+            /* Secondary fingers cancel only the lyric gesture, not transport or seek. */
+            if (event->u.touch.action == ASTER_TOUCH_DOWN) {
+                if (slot < 32u) secondary_touches |= 1u << slot;
+                lyric_tap_reset(&lyric_tap);
+            } else if (event->u.touch.action == ASTER_TOUCH_UP && slot < 32u) {
+                secondary_touches &= ~(1u << slot);
+            }
+        }
+    } else if (event->type == ASTER_EVENT_KEY && event->u.key.pressed && event->u.key.code == 1)
         aster_app_exit(0);
 }
 
 ASTER_APP_EXPORT void aster_app_pause(void)
 {
+    lyric_tap_reset(&lyric_tap);
+    secondary_touches = 0;
     memset(&finger, 0, sizeof(finger));
     memset(&shake, 0, sizeof(shake));
     seeking = SEEK_IDLE;
