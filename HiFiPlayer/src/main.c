@@ -121,6 +121,29 @@ static bool firmware_auto_next(void)
 }
 static uint32_t shuffle_seed = 0x6b7b3d29;
 static enum page page = PLAYBACK;
+static uint32_t ui_framerate;
+static bool media_in_use(void);
+
+static bool streaming_audio(void)
+{
+    return player.state == ASTER_PLAYER_PLAYING || player.state == ASTER_PLAYER_PAUSED;
+}
+
+static bool high_rate_audio(void)
+{
+    return streaming_audio() && player.rate >= 88200u;
+}
+
+static void update_ui_performance(void)
+{
+    /* Give the decoder more scheduling time at 88.2/96 kHz while keeping
+     * animated lyric pages at their normal frame rate. */
+    uint32_t target = high_rate_audio() && page != PAPER && page != LYRICS ? 24u : 30u;
+    if (target != ui_framerate) {
+        aster_app_set_framerate(target);
+        ui_framerate = target;
+    }
+}
 static char current_file[256], queued_file[256];
 static uint32_t catalog_generation;
 static bool lookup_was_ready;
@@ -557,10 +580,10 @@ static void scan_start(void)
 static void scan_tick(void)
 {
     /* Never run bulk HIF2/HFD1 filesystem tasks concurrently with audio. */
-    if(player.state!=ASTER_PLAYER_PLAYING)
+    if(!media_in_use())
         hifi_catalog_tick();
     hifi_browser_progress_t before=hifi_browser_progress();
-    if(player.state!=ASTER_PLAYER_PLAYING)
+    if(!media_in_use())
         hifi_browser_tick();
     hifi_browser_progress_t after=hifi_browser_progress();
     if(page==LIBRARY && (before.ready!=after.ready ||
@@ -1158,7 +1181,10 @@ static void playback(void)
     const uint16_t secondary = RGB(212, 218, 224);
     const uint16_t tertiary = RGB(156, 166, 180);
     const uint16_t dark = RGB(20, 27, 36);
-    const uint16_t bar = RGB(90, 94, 103);
+    const uint16_t bar = RGB(65, 83, 103);
+    const uint16_t panel = RGB(18, 29, 43);
+    const uint16_t outline = RGB(69, 93, 119);
+    const uint16_t accent = RGB(116, 201, 255);
     char name[256], stamp[24];
 
     if (cover_paint(surface, left, top, content_w, base, controls_visible))
@@ -1170,6 +1196,8 @@ static void playback(void)
     if (!controls_visible)
         return;
 
+    box(24, 15, 412, 78, 18, panel, false);
+    box(24, 15, 412, 78, 18, outline, true);
     text(36, 26, 388, 30, white, title(name), CENTER);
     const char *by = artist();
     /* Audio routing has its own bottom indicator. Do not substitute
@@ -1180,9 +1208,11 @@ static void playback(void)
 
     /* Give each 74px side button 30px of clear space from the 94px
      * centre button (was 14px), without moving the centre control. */
-    circle(116, 194, 37, RGB(90, 95, 105));
-    circle(344, 194, 37, RGB(90, 95, 105));
-    circle(230, 194, 47, RGB(233, 236, 240));
+    box(48, 158, 364, 78, 39, panel, false);
+    box(48, 158, 364, 78, 39, outline, true);
+    circle(116, 194, 37, RGB(39, 58, 78));
+    circle(344, 194, 37, RGB(39, 58, 78));
+    circle(230, 194, 47, RGB(235, 243, 250));
     box(103, 182, 5, 24, 1, white, false);
     triangle(110, 194, 129, 182, 129, 206, white);
     triangle(331, 182, 351, 194, 331, 206, white);
@@ -1200,9 +1230,9 @@ static void playback(void)
         pos = player.duration_ms;
     int filled = player.duration_ms ? (int)((uint64_t)pos * 340 / player.duration_ms) : 0;
     if (filled)
-        box(60, PLAY_PROGRESS, filled, 10, 5, white, false);
+        box(60, PLAY_PROGRESS, filled, 10, 5, accent, false);
     if (can_seek())
-        circle(60 + filled, PLAY_PROGRESS + 5, 9, white);
+        circle(60 + filled, PLAY_PROGRESS + 5, 9, accent);
     clock_text(stamp, pos);
     text(60, 306, 110, 18, secondary, has_position() ? stamp : "--:--", LEFT);
     clock_text(stamp, player.duration_ms);
@@ -1211,18 +1241,20 @@ static void playback(void)
     /* Bottom triplet: queue mode | currently active audio path | track list.
      * Only one wired / BT RX / BT TX source is shown. Quick-settings owns
      * volume, and errors/notifications remain the existing transient toast. */
-    box(48, 382, 60, 60, 16, RGB(56, 62, 72), false);
-    playback_source_indicator(white);
-    box(352, 382, 60, 60, 16, RGB(56, 62, 72), false);
-    mode_icon(white);
-    list_icon(white);
+    box(48, 382, 60, 60, 16, panel, false);
+    box(48, 382, 60, 60, 16, outline, true);
+    playback_source_indicator(accent);
+    box(352, 382, 60, 60, 16, panel, false);
+    box(352, 382, 60, 60, 16, outline, true);
+    mode_icon(accent);
+    list_icon(accent);
     const char *mode_name = bluetooth_input() ? "手机" :
                             firmware_auto_next() && !firmware_queue_mode() ? "固件" :
                             playback_mode == ORDER_SHUFFLE ? "随机" :
                             playback_mode == ORDER_REPEAT_ONE ? "单曲" :
                             playback_mode == ORDER_REPEAT_ALL ? "全部" : "顺序";
-    text(48, 421, 60, 14, white, mode_name, CENTER);
-    text(352, 421, 60, 14, white, "列表", CENTER);
+    text(48, 421, 60, 14, secondary, mode_name, CENTER);
+    text(352, 421, 60, 14, secondary, "列表", CENTER);
 }
 
 static int next_lyric_group(int first)
@@ -2350,7 +2382,8 @@ static void touch(const aster_event_t *event)
 
 static void poll(uint32_t now)
 {
-    if (now - last_poll < (page == PAPER ? 50u : 150u))
+    uint32_t poll_interval = page == PAPER ? 50u : high_rate_audio() ? 200u : 150u;
+    if (now - last_poll < poll_interval)
         return;
     last_poll = now;
     aster_player_info_t next = {.size = sizeof(next), .version = 1};
@@ -2453,7 +2486,8 @@ ASTER_APP_EXPORT int aster_app_init(void)
     automatic_next();
     sync_media();
     imu_retry_at = aster_time_now_ms();
-    aster_app_set_framerate(30);
+    ui_framerate = 30;
+    aster_app_set_framerate(ui_framerate);
     aster_printf("HiFi home ready: tap empty art to toggle original/dim");
     dirty = true;
     aster_printf("HiFi init %ux%u caps=%u", width, height, player.capabilities);
@@ -2479,8 +2513,8 @@ ASTER_APP_EXPORT void aster_app_event(const aster_event_t *event)
          * metadata SD reads while browsing the library or playback is idle.
          * Never probe audio tags in the background of a playing cover or
          * animated lyrics page. In library, pace at 240 ms per song. */
-        if (page==LIBRARY || player.state!=ASTER_PLAYER_PLAYING)
-            hifi_groups_tick(player.state==ASTER_PLAYER_PLAYING);
+        if (!media_in_use())
+            hifi_groups_tick(false);
         if (page==LIBRARY && library_group_mode() &&
             (hifi_groups_ready()!=meta_was_ready ||
              hifi_groups_processed()/8u!=meta_before/8u)) {
@@ -2493,10 +2527,13 @@ ASTER_APP_EXPORT void aster_app_event(const aster_event_t *event)
         }
         lyrics_tick(now);
         paper_tick(now);
-        if (cover_tick(DESIGN) && page == PLAYBACK) {
+        /* Cover extraction seeks through music files. Defer it while PCM
+         * is streaming so 96 kHz playback keeps the hot SD path available. */
+        if (!streaming_audio() && cover_tick(DESIGN) && page == PLAYBACK) {
             bright_pending = true;
             dirty = true;
         }
+        update_ui_performance();
         uint32_t second = position() / 1000;
         if (visible_second != second) {
             visible_second = second;
