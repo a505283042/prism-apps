@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tomllib
+from urllib.parse import urlsplit
 
 from workspace_paths import resolve_firmware, resolve_sdk
 
@@ -19,13 +20,17 @@ def main():
     p.add_argument('--sdk', type=Path, help='SDK root (or set ASTER_SDK)')
     p.add_argument('--firmware', type=Path, help='PrismOS/Aster firmware root (or set ASTER_FIRMWARE)')
     p.add_argument('--output', type=Path, required=True)
-    p.add_argument('--repository', default='hello-myj/aster-releases')
+    p.add_argument('--repository', required=True, help='Explicit Prism release repository; no production default')
     p.add_argument('--tag', required=True)
     p.add_argument('--origin', help='HTTPS bucket origin instead of GitHub Releases')
     p.add_argument('--app', action='append', default=[])
     p.add_argument('--catalog', type=Path, help='Complete public catalog JSON configuration')
     p.add_argument('--skip-build', action='store_true')
     a = p.parse_args()
+    if a.repository.lower() in ('hello-myj/aster-releases', 'a505283042/aster-releases'):
+        p.error('Legacy Aster release repository is disabled for Prism publication')
+    if a.origin and urlsplit(a.origin).hostname == 'aster-releases.obs.cn-south-1.myhuaweicloud.com':
+        p.error('Legacy Aster production origin is disabled for Prism publication')
     a.sdk = resolve_sdk(a.sdk, ROOT)
     a.firmware = resolve_firmware(a.firmware, ROOT)
     a.output = a.output.resolve()
@@ -142,9 +147,9 @@ def main():
             ['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True
         ).strip()
 
-    notices = 'Aster public distribution\n\nCorresponding source revisions:\n'
-    for name, root in [('aster-sdk', a.sdk), ('aster-firmware', a.firmware), ('aster-apps', ROOT)]:
-        notices += f'https://github.com/hello-myj/{name}/tree/{revision(root)}\n'
+    notices = 'PrismOS public distribution\n\nCorresponding source revisions:\n'
+    for name, root in [('prism-sdk', a.sdk), ('PrismOS', a.firmware), ('prism-apps', ROOT)]:
+        notices += f'https://github.com/a505283042/{name}/tree/{revision(root)}\n'
     for name, path in [
         ('System font notices', a.firmware / 'resources/fonts/NOTICE'),
         (

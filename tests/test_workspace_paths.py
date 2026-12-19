@@ -13,6 +13,9 @@ class WorkspacePathTests(unittest.TestCase):
         self.base = Path(self.temp.name)
         self.apps = self.base / "prism-apps"
         self.apps.mkdir()
+        env = patch.dict(os.environ, {}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -65,6 +68,29 @@ class WorkspacePathTests(unittest.TestCase):
         env_firmware = self.make_firmware(self.base / "custom-firmware")
         with patch.dict(os.environ, {"ASTER_FIRMWARE": str(env_firmware)}):
             self.assertEqual(resolve_firmware(None, self.apps), env_firmware.resolve())
+
+    def test_prism_alias_and_aster_precedence(self):
+        a = self.make_sdk(self.base / "a-sdk")
+        b = self.make_sdk(self.base / "p-sdk")
+        with patch.dict(os.environ, {"PRISM_SDK": str(b)}):
+            self.assertEqual(resolve_sdk(None, self.apps), b.resolve())
+            with patch.dict(os.environ, {"ASTER_SDK": str(a)}):
+                self.assertEqual(resolve_sdk(None, self.apps), a.resolve())
+                self.assertEqual(resolve_sdk(b, self.apps), b.resolve())
+        af = self.make_firmware(self.base / "a-fw")
+        pf = self.make_firmware(self.base / "p-fw")
+        with patch.dict(os.environ, {"PRISM_FIRMWARE": str(pf)}):
+            self.assertEqual(resolve_firmware(None, self.apps), pf.resolve())
+            with patch.dict(os.environ, {"ASTER_FIRMWARE": str(af)}):
+                self.assertEqual(resolve_firmware(None, self.apps), af.resolve())
+                self.assertEqual(resolve_firmware(pf, self.apps), pf.resolve())
+
+    def test_bad_explicit_or_aster_path_does_not_fall_back(self):
+        sdk = self.make_sdk(self.base / "prism-sdk")
+        with patch.dict(os.environ, {"ASTER_SDK": str(self.base / "missing"), "PRISM_SDK": str(sdk)}):
+            with self.assertRaises(SystemExit):
+                resolve_sdk(None, self.apps)
+            self.assertEqual(resolve_sdk(sdk, self.apps), sdk.resolve())
 
 
 if __name__ == "__main__":
