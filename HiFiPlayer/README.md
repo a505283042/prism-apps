@@ -3,7 +3,7 @@
 > **当前 Prism 工作区（2026-12）：** APP 仓库为 `D:\ESP32\prism-apps`，SDK 仓库为 `D:\ESP32\prism-sdk`。在 Windows PowerShell 中从 APP 仓库根目录构建时，可设置 `$env:ASTER_SDK = "D:\ESP32\prism-sdk"`，再执行 `aster build HiFiPlayer --target riscv --aot` 与 `aster verify HiFiPlayer/dist/riscv/aster.hifi.ast`。以下较早版本章节中的 Aster 仓库/分支命令属于历史操作记录，不应照搬到当前 Prism 工作区。
 
 
-Hi-Fi 播放器 0.5.0-alpha.10，按 FAKE POD NANO PRO 的 460×460 方屏设计，最低固件 ABI 4.5。MP3 播放需要带 MP3 解码的固件。在系统下拉设置连接蓝牙音箱后，支持系统输出切换的固件会将当前歌曲从有线耳机转到音箱，保留播放进度。
+Hi-Fi 播放器 0.5.0-alpha.11，按 FAKE POD NANO PRO 的 460×460 方屏设计，最低固件 ABI 4.5。MP3 播放需要带 MP3 解码的固件。在系统下拉设置连接蓝牙音箱后，支持系统输出切换的固件会将当前歌曲从有线耳机转到音箱，保留播放进度。
 
 - **播放器主界面只有两种状态：**启动直接显示「460×460 压暗封面＋控件」，轻点非控件位置显示原色全屏封面；再轻点返回控件。没有选歌欢迎页，也没有磁带模式。
 - **首次自动选中曲库第一首，不自动启动音频。**以后优先从本 APP 的 KV 持久存储恢复最后选择的歌曲；曲目已删除时改选当前曲库第一首。无封面时优先使用 `/assets/art/no_cover_artwork.jpg`，若未打包则读取 TF 卡 `/music/no_cover_artwork.jpg`，均没有才使用随包旧图 `art/moonlight.bmp`。两种画面由同一份 460×460 解码结果生成，控件切换不重新读取 TF 卡。
@@ -42,6 +42,16 @@ Hi-Fi 播放器 0.5.0-alpha.10，按 FAKE POD NANO PRO 的 460×460 方屏设计
 
 重新生成字库时，构建脚本使用 fontTools 提取字体轮廓；设备端由播放器直接绘制这些轮廓。[字库生成脚本](tools/build_paper_font.py) · [fontTools 项目](https://github.com/fonttools/fonttools)
 
+
+## 0.5.0-alpha.11 · 动态歌词局部绘制与双击
+
+选择性同步 [上游 0.4.28（bddf565）](https://github.com/hello-myj/aster-apps/commit/bddf565158be99a3a76cb20d2c3fb4ae81e50c67)，保留 Prism 的 S31 专用 460×460、HIF2/HFD1、全局队列和 JPEG/PPA 路径，不声明 P4C5 实机支持。
+
+- 修复艺术字局部重绘的定点采样原点，保证与全帧绘制一致。
+- 在普通歌词正文快速双击进入动态歌词，再双击返回先前页面。S31 摇一摇仍可使用；不拦截进度条、横滑、纯文本歌词翻阅及播放页封面点击。双击间隔最大 350 ms、每次按压最大 260 ms，移动超过 12 设计像素、多指、离开正文、页面变化或暂停都会取消候选。转场中不接受双击。
+- 打包上游 MIT 授权的 `audio/demo.lrc`，空的「全部歌曲」列表在首次曲库建好后可点「试听示例」，不覆盖上次保存的本地曲目。
+- `tests/paper_test.c` 支持编译时 `-DTEST_SCREEN_SIZE=480` 进行渲染回归（仅主机测试覆盖，不等于板型支持）。新增主机双击测试及直接调用实际 stamp 栅格函数的合成字形剪裁回归（旧实现失败，修复后通过），由 `python -m unittest discover -s HiFiPlayer/tests -p 'test_*.py' -v` 运行。
+- 不改固件、ABI、音频驱动、曲库索引格式、共享字库或既有硬解接口。新版本须在 S31 真机验证。
 
 ## 0.5.0-alpha.10 · 歌手标签与首次空闲切歌
 
