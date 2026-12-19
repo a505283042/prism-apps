@@ -1196,8 +1196,6 @@ static void playback(void)
     if (!controls_visible)
         return;
 
-    box(24, 15, 412, 78, 18, panel, false);
-    box(24, 15, 412, 78, 18, outline, true);
     text(36, 26, 388, 30, white, title(name), CENTER);
     const char *by = artist();
     /* Audio routing has its own bottom indicator. Do not substitute
@@ -1208,8 +1206,6 @@ static void playback(void)
 
     /* Give each 74px side button 30px of clear space from the 94px
      * centre button (was 14px), without moving the centre control. */
-    box(48, 158, 364, 78, 39, panel, false);
-    box(48, 158, 364, 78, 39, outline, true);
     circle(116, 194, 37, RGB(39, 58, 78));
     circle(344, 194, 37, RGB(39, 58, 78));
     circle(230, 194, 47, RGB(235, 243, 250));
