@@ -1,5 +1,17 @@
 # Aster 音乐
 
+## 0.5.0-alpha.12 · 高采样率播放与后台 I/O 优化
+
+- 设备播放 88.2/96 kHz 时，控制页和曲库页自动采用 24 fps，动态歌词页保持 30 fps。
+- 播放器处于 PLAYING 或 PAUSED 时暂停曲库索引、文件夹索引和歌手标签读取，避免 SD 卡 I/O 与 PCM 解码竞争。
+- 封面提取在 PCM 流播放期间暂缓，避免内嵌 APIC、FLAC PICTURE 或 JPEG 读取打断高码率播放。已显示的上一张封面会保留到下一次空闲时完成替换。
+- 播放器轮询在高采样率播放期间放宽到 200 ms，进度条仍持续更新，同时减少 UI 与媒体服务之间的调用次数。
+- 播放页控件改为深色面板、蓝色进度强调、描边按钮和更清晰的中央播放区域。
+- 96 kHz 能否实际播放取决于已安装 PrismOS 音频固件、解码器和 DAC 输出能力。APP 会读取媒体服务回报的采样率，不会对固件能力做虚假放宽。
+
+0.5.0-alpha.12 需要在 S31 真机上分别测试 44.1 kHz、48 kHz、96 kHz MP3 和 FLAC。app.toml 的 ABI 与权限保持不变。
+
+
 > **当前 Prism 工作区（2026-12）：** APP 仓库为 `D:\ESP32\prism-apps`，SDK 仓库为 `D:\ESP32\prism-sdk`。在 Windows PowerShell 中从 APP 仓库根目录构建时，可设置 `$env:ASTER_SDK = "D:\ESP32\prism-sdk"`，再执行 `aster build HiFiPlayer --target riscv --aot` 与 `aster verify HiFiPlayer/dist/riscv/aster.hifi.ast`。以下较早版本章节中的 Aster 仓库/分支命令属于历史操作记录，不应照搬到当前 Prism 工作区。
 
 
