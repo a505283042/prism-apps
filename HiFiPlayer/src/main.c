@@ -2527,9 +2527,9 @@ ASTER_APP_EXPORT void aster_app_event(const aster_event_t *event)
         }
         lyrics_tick(now);
         paper_tick(now);
-        /* Cover extraction seeks through music files. Defer it while PCM
-         * is streaming so 96 kHz playback keeps the hot SD path available. */
-        if (!streaming_audio() && cover_tick(DESIGN) && page == PLAYBACK) {
+        /* Cover extraction seeks through music files. At 88.2/96 kHz it waits
+         * for an idle decoder. Lower-rate playback keeps the old behavior. */
+        if ((!streaming_audio() || !high_rate_audio()) && cover_tick(DESIGN) && page == PLAYBACK) {
             bright_pending = true;
             dirty = true;
         }
