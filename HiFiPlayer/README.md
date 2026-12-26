@@ -301,3 +301,16 @@ aster verify HiFiPlayer/dist/riscv/aster.hifi.ast
 源码级测试：`python -m unittest HiFiPlayer/tests/test_cover_stage_b.py HiFiPlayer/tests/test_controls_v1.py`。构建/验证仍为 `aster build HiFiPlayer --target riscv --aot` 与 `aster verify HiFiPlayer/dist/riscv/aster.hifi.ast`。成功安装后观察串口 `HiFi cover swap ... backend=JPEG_HW dim=PPA`；若只看到旧的 `HiFi cover swap ...`，说明使用软件回退（需检查固件版本及硬解日志）。
 
 **本轮代码已提交云端，尚未运行用户 Windows ESP-IDF 编译和实机测试。**
+
+
+### 0.5.0-alpha.13 — PrismOS 1c.4b async cover
+
+Optional V3 reuses the existing image import. S31 firmware's bounded native
+job reads/decodes JPEG under audio QoS; the APP polls and commits only a
+complete original/dim pair, and cancels the previous token on track change
+or exit. During high-rate playback it can request known .jpg/.jpeg
+sidecars without guest filesystem probes; embedded metadata discovery and
+software fallback still wait for lower-rate or idle playback. Older
+firmware returns EINVAL and preserves the previous behavior. PNG/BMP are
+unchanged. The app log `backend=JPEG_ASYNC` confirms successful delivery.
+Build and install both the experimental firmware and this APP to test.

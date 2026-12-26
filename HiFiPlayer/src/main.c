@@ -2523,9 +2523,10 @@ ASTER_APP_EXPORT void aster_app_event(const aster_event_t *event)
         }
         lyrics_tick(now);
         paper_tick(now);
-        /* Cover extraction seeks through music files. At 88.2/96 kHz it waits
-         * for an idle decoder. Lower-rate playback keeps the old behavior. */
-        if ((!streaming_audio() || !high_rate_audio()) && cover_tick(DESIGN) && page == PLAYBACK) {
+        /* High-rate playback admits only native async sidecar jobs/polls.
+         * Embedded tag extraction and synchronous fallback still wait. */
+        bool cover_changed = high_rate_audio() ? cover_tick_protected(DESIGN) : cover_tick(DESIGN);
+        if (cover_changed && page == PLAYBACK) {
             bright_pending = true;
             dirty = true;
         }

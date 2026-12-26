@@ -14,11 +14,13 @@ static _Alignas(8) uint8_t chunk[COVER_WORK_BYTES];
 static uint32_t image_w, image_h, remaining;
 static aster_handle_t input, output;
 static char track_path[256];
-enum cover_phase { IDLE, SIDECAR, EXTERNAL, EMBEDDED, COPY, DECODE_COPY, JPEG, DEFAULT };
+enum cover_phase { IDLE, SIDECAR, EXTERNAL, EMBEDDED, COPY, DECODE_COPY, JPEG, DEFAULT,
+                   ASYNC_START, ASYNC_WAIT, ASYNC_FALLBACK };
 static enum cover_phase phase, jpeg_fallback;
 static unsigned extension_index;
 static uint32_t remote_revision;
 static bool selected_initialized;
+static void cancel_async(void);
 
 struct picture {
     uint32_t offset, length;
@@ -209,6 +211,7 @@ static void wave(uint32_t end, struct picture *out)
 
 static void close_files(void)
 {
+    cancel_async();
     if (input)
         aster_fs_close(input);
     if (output)
@@ -261,12 +264,95 @@ static bool hardware_jpeg(const char *path, uint32_t offset, uint32_t length, un
     return true;
 }
 
+/* Optional V3 uses the same import and 64-byte prefix as V2. Old firmware
+ * returns EINVAL; no new SDK import or mandatory capability is introduced. */
+enum { COVER_ASYNC_START = 1, COVER_ASYNC_POLL, COVER_ASYNC_CANCEL };
+static uint32_t async_sequence, async_token, async_offset, async_length, async_cap;
+static char async_path[256];
+static enum cover_phase async_fallback;
+static bool async_direct; /* safe sidecar request, no APP file opened */
+static bool async_unsupported;
+
+static hifi_cover_hw_args_t async_args(unsigned op)
+{
+    return (hifi_cover_hw_args_t){
+        .size = sizeof(hifi_cover_hw_args_t), .version = 3,
+        .dst_off = (uint32_t)(uintptr_t)pixels, .dst_span = sizeof(pixels),
+        .dim_off = (uint32_t)(uintptr_t)dim_pixels, .dim_span = sizeof(dim_pixels),
+        .cap_w = async_cap, .cap_h = async_cap,
+        .src_offset = async_offset, .src_length = async_length,
+        .reserved = async_token, .reserved2 = op
+    };
+}
+
+static void cancel_async(void)
+{
+    if (!async_token) return;
+    hifi_cover_hw_args_t args = async_args(COVER_ASYNC_CANCEL);
+    (void)aster_img_render("", 0, (aster_img_render_args_t *)&args, sizeof(args));
+    async_token = 0;
+}
+
+static bool begin_async(const char *path, uint32_t offset, uint32_t length,
+                        unsigned cap, enum cover_phase fallback, bool direct)
+{
+    if (async_unsupported || !cap || cap > COVER_EDGE ||
+        strlen(path) >= sizeof(async_path)) return false;
+    if (++async_sequence == 0) ++async_sequence;
+    async_token = async_sequence;
+    aster_snprintf(async_path, sizeof(async_path), "%s", path);
+    async_offset = offset; async_length = length; async_cap = cap;
+    async_fallback = fallback; async_direct = direct;
+    hifi_cover_hw_args_t args = async_args(COVER_ASYNC_START);
+    int rc = aster_img_render(async_path, strlen(async_path),
+                              (aster_img_render_args_t *)&args, sizeof(args));
+    if (rc == ASTER_EAGAIN || rc == ASTER_EBUSY) {
+        phase = rc == ASTER_EAGAIN ? ASYNC_WAIT : ASYNC_START;
+        return true;
+    }
+    async_token = 0;
+    if (rc == ASTER_EINVAL || rc == ASTER_ENOTSUP) async_unsupported = true;
+    return false;
+}
+
+static bool tick_async(void)
+{
+    bool starting = phase == ASYNC_START;
+    hifi_cover_hw_args_t args = async_args(starting ? COVER_ASYNC_START : COVER_ASYNC_POLL);
+    int rc = aster_img_render(starting ? async_path : "", starting ? strlen(async_path) : 0,
+                              (aster_img_render_args_t *)&args, sizeof(args));
+    if (rc == ASTER_EBUSY) return false;
+    if (rc == ASTER_EAGAIN) {
+        phase = ASYNC_WAIT;
+        return false;
+    }
+    if (rc == ASTER_OK && !starting && args.out_w && args.out_h &&
+        args.out_w <= async_cap && args.out_h <= async_cap && (args.result_flags & 1u)) {
+        async_token = 0;
+        close_files();
+        image_w = args.out_w;
+        image_h = args.out_h;
+        phase = IDLE;
+        aster_printf("HiFi cover swap %ux%u backend=JPEG_ASYNC dim=%s\n",
+                     image_w, image_h, (args.result_flags & 2u) ? "PPA" : "CPU");
+        return true;
+    }
+    /* Never execute a synchronous fallback on the high-rate polling path.
+     * Missing direct sidecars can advance to the next candidate without I/O. */
+    if (starting && (rc == ASTER_EINVAL || rc == ASTER_ENOTSUP)) async_unsupported = true;
+    cancel_async();
+    if (async_direct && rc == ASTER_ENOENT) phase = async_fallback;
+    else phase = ASYNC_FALLBACK;
+    return false;
+}
+
 /* A JPEG sidecar is tried before any music-file embedded APIC/PICTURE.
  * Hardware failure preserves the old cover while legacy incremental
  * TJpgDec reads the exact same already-open offset/length region. */
 static bool begin_jpeg(const char *source, uint32_t offset, uint32_t length,
                        unsigned cap, enum cover_phase fallback)
 {
+    if (begin_async(source, offset, length, cap, fallback, false)) return false;
     if (hardware_jpeg(source, offset, length, cap)) {
         close_files();
         return true;
@@ -376,27 +462,46 @@ static bool open_image(const char *path, unsigned cap, enum cover_phase fallback
     return decode_native(path, cap);
 }
 
-static bool sidecar(unsigned cap)
+static bool sidecar_path(char path[256], unsigned limit)
 {
     static const char *extensions[] = {".jpg", ".jpeg", ".png", ".bmp"};
     const char *ext = NULL;
     for (const char *p = track_path; *p; p++)
-        if (*p == '.')
-            ext = p;
-    if (!ext || extension_index >= sizeof(extensions) / sizeof(extensions[0])) {
-        phase = EMBEDDED;
-        return false;
-    }
+        if (*p == '.') ext = p;
+    if (!ext || extension_index >= limit) return false;
     size_t prefix = ext - track_path;
-    char path[256];
-    if (prefix + 6 > sizeof(path)) {
-        phase = EMBEDDED;
-        return false;
-    }
+    if (prefix + 6 > 256) return false;
     memcpy(path, track_path, prefix);
     const char *extension = extensions[extension_index++];
     memcpy(path + prefix, extension, strlen(extension) + 1);
+    return true;
+}
+
+static bool sidecar(unsigned cap)
+{
+    char path[256];
+    if (!sidecar_path(path, 4)) {
+        phase = EMBEDDED;
+        return false;
+    }
     return open_image(path, cap, SIDECAR);
+}
+
+/* High-rate playback may submit known JPEG sidecars by path only. The APP
+ * never probes tags, opens files or runs software JPEG/PNG/BMP in this path.
+ * Unsupported firmware leaves the old selection and retries when idle. */
+bool cover_tick_protected(unsigned cap)
+{
+    if (phase == ASYNC_START || phase == ASYNC_WAIT) return tick_async();
+    if (phase != SIDECAR || async_unsupported || !cap) return false;
+    if (cap > COVER_EDGE) cap = COVER_EDGE;
+    char path[256];
+    if (!sidecar_path(path, 2)) return false;
+    if (!begin_async(path, 0, 0, cap, SIDECAR, true)) {
+        if (async_unsupported) --extension_index; /* retry on legacy path */
+        return false;
+    }
+    return false;
 }
 
 void cover_select(const char *track)
@@ -434,6 +539,32 @@ bool cover_tick(unsigned cap)
         cap = COVER_EDGE;
     if (!cap || phase == IDLE)
         return false;
+    if (phase == ASYNC_START || phase == ASYNC_WAIT)
+        return tick_async();
+    if (phase == ASYNC_FALLBACK) {
+        /* The direct high-rate path has not opened an APP file. Reuse the
+         * old open/decode path only after the caller allows normal work.
+         * Avoid resubmitting the failed async job. */
+        if (async_direct) {
+            phase = async_fallback;
+            aster_stat_t st = {.size = sizeof(st), .version = 1};
+            uint32_t n = strlen(async_path);
+            if (aster_fs_stat(async_path, n, &st, sizeof(st)) < 0 ||
+                st.filesize > INT32_MAX ||
+                aster_fs_open(async_path, n, ASTER_FS_O_RDONLY, &input) < 0)
+                return false;
+            async_length = (uint32_t)st.filesize;
+        }
+        if (input && cover_jpeg_begin(input, async_offset, async_length,
+                                      async_cap, staging_pixels, chunk)) {
+            jpeg_fallback = async_fallback;
+            phase = JPEG;
+        } else {
+            close_files();
+            phase = async_fallback;
+        }
+        return false;
+    }
     if (phase == SIDECAR)
         return sidecar(cap);
     if (phase == EXTERNAL)
